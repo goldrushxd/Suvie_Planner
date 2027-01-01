@@ -1,0 +1,3329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Suvie 3.0+ DIY Meal Prep Planner</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.min.js"></script>
+  <style>
+    :root {
+      color-scheme: light;
+    }
+    body {
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f6f7f9;
+      color: #18181b;
+    }
+    .tab-btn.active {
+      background: #0f172a;
+      color: #ffffff;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.16);
+    }
+    .zone-roast { background: #fef3c7; color: #92400e; border-color: #fde68a; }
+    .zone-airfry { background: #ffedd5; color: #9a3412; border-color: #fed7aa; }
+    .zone-sousvide { background: #e0f2fe; color: #075985; border-color: #bae6fd; }
+    .zone-reheat { background: #f3e8ff; color: #6b21a8; border-color: #e9d5ff; }
+    .zone-bake { background: #fce7f3; color: #9d174d; border-color: #fbcfe8; }
+    .zone-broil { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
+    .zone-slowcook { background: #dcfce7; color: #166534; border-color: #bbf7d0; }
+    .zone-egg { background: #fef9c3; color: #854d0e; border-color: #fef08a; }
+    .zone-none { background: #f4f4f5; color: #71717a; border-color: #e4e4e7; }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #fff !important; }
+      .print-break { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased">
+
+  <!-- Top Header -->
+  <header class="bg-slate-900 text-white no-print">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 sm:py-5">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-emerald-300 shrink-0">
+            <i data-lucide="chef-hat" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h1 class="text-lg sm:text-xl font-bold tracking-tight">Suvie 3.0+ DIY Meal Prep</h1>
+              <span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/25">Store-Bought Edition</span>
+            </div>
+            <p class="text-xs text-slate-300 mt-0.5">Plan weekly meals, load verified dual-zone card settings, auto-build your grocery list &amp; track savings.</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 self-start sm:self-center">
+          <label class="text-xs text-slate-300 flex items-center gap-1.5 bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5">
+            <span>Suvie Plan $/serv:</span>
+            <input id="suviePriceInput" type="number" step="0.50" min="5" max="30" class="w-20 bg-slate-900 text-white text-xs font-semibold px-1.5 py-0.5 rounded border border-slate-600 focus:outline-none focus:border-emerald-400" />
+          </label>
+          <button id="openQuickImportBtn" class="text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition">
+            <span id="syncDot" class="w-2 h-2 rounded-full bg-slate-500 inline-block"></span> <i data-lucide="cloud" class="w-3.5 h-3.5"></i> Sync &amp; Backup
+          </button>
+        </div>
+      </div>
+
+      <!-- KPI Strip -->
+      <div id="kpiStrip" class="grid grid-cols-2 lg:grid-cols-5 gap-2.5 mt-4"></div>
+    </div>
+  </header>
+
+  <!-- Navigation Tabs -->
+  <nav class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 no-print">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6">
+      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-2.5" role="tablist">
+        <button data-tab="planner" class="tab-btn active shrink-0 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-100 flex items-center gap-1.5 transition">
+          <i data-lucide="calendar-days" class="w-4 h-4"></i> Weekly Planner
+        </button>
+        <button data-tab="library" class="tab-btn shrink-0 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-100 flex items-center gap-1.5 transition">
+          <i data-lucide="book-open" class="w-4 h-4"></i> Recipe Cards
+          <span id="libraryCountBadge" class="text-[11px] px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-700 font-bold">0</span>
+        </button>
+        <button data-tab="grocery" class="tab-btn shrink-0 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-100 flex items-center gap-1.5 transition">
+          <i data-lucide="shopping-cart" class="w-4 h-4"></i> Grocery List
+          <span id="groceryCountBadge" class="text-[11px] px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">0</span>
+        </button>
+        <button data-tab="prep" class="tab-btn shrink-0 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-100 flex items-center gap-1.5 transition">
+          <i data-lucide="timer" class="w-4 h-4"></i> Prep &amp; Cool-to-Cook
+        </button>
+        <button data-tab="builder" class="tab-btn shrink-0 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-100 flex items-center gap-1.5 transition">
+          <i data-lucide="plus-circle" class="w-4 h-4"></i> Add / Edit Card
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Main Content -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-6 pb-16">
+    <section id="tab-planner" class="tab-panel"></section>
+    <section id="tab-library" class="tab-panel hidden"></section>
+    <section id="tab-grocery" class="tab-panel hidden"></section>
+    <section id="tab-prep" class="tab-panel hidden"></section>
+    <section id="tab-builder" class="tab-panel hidden"></section>
+  </main>
+
+  <!-- Modal Overlay (Recipe Picker / Card Inspector / Backup / Confirm) -->
+  <div id="modalOverlay" class="fixed inset-0 z-50 hidden bg-slate-900/55 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 no-print">
+    <div id="modalBox" class="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden border border-slate-200">
+      <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 bg-slate-50">
+        <h2 id="modalTitle" class="text-base font-bold text-slate-900">Modal</h2>
+        <button id="modalCloseBtn" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200 hover:text-slate-900 transition" aria-label="Close modal">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="modalBody" class="p-5 overflow-y-auto flex-1"></div>
+      <div id="modalFooter" class="px-5 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-2 hidden"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 pointer-events-none opacity-0 translate-y-2 transition-all duration-200 no-print">
+    <div class="bg-slate-900 text-white text-xs sm:text-sm font-medium px-4 py-2.5 rounded-xl shadow-lg flex items-center gap-2 border border-slate-700">
+      <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+      <span id="toastText">Saved</span>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // GROUNDED STARTER DATA — Verified Suvie Recipe Cards (blog.suvie.com)
+    // =========================================================================
+    const STORAGE_KEY = "suvie_diy_meal_prep_v6";
+    const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+    const SLOTS = [
+      { id: "lunch", label: "Lunch", icon: "sun", defaultTime: "12:30" },
+      { id: "dinner", label: "Dinner", icon: "moon", defaultTime: "18:30" }
+    ];
+    const AISLES = [
+      "Meat & Seafood",
+      "Produce",
+      "Dairy & Eggs",
+      "Bakery & Grains",
+      "Pantry & Sauces",
+      "Frozen"
+    ];
+    const COOK_MODES = ["Roast", "Air Fry", "Sous Vide", "Reheat", "Bake", "Slow Cook", "Broil", "Egg Mode", "None"];
+
+    const STARTER_RECIPES = [
+      {
+        id: "suvie-cheesesteak-sandwiches",
+        title: "Cheesesteak Sandwiches",
+        category: "Beef",
+        cuisine: "American",
+        sourceUrl: "https://blog.suvie.com/meal-card-cheesesteak-sandwiches",
+        isCustom: false,
+        prepMin: 5,
+        cookMin: { 2: 34, 4: 46 },
+        defaultServings: 4,
+        nutrition: { cal: 660, fat: 23, carbs: 79, protein: 35, sodium: 1320 },
+        broilFinish: { minutes: 7, note: "Shred beef, stir in peppers, onions & jalapeño cheddar sauce. Broil Top Zone 7 min & hoagie rolls in Bottom Zone 4 min." },
+        accessories: ["2x Suvie Pans (13\"×7\")"],
+        topZone: { mode: "Roast", temp: 350, min2: 27, min4: 39, item: "Shredded beef + peppers & onions + cheese sauce", pan: "Suvie pan" },
+        bottomZone: { mode: "None", temp: 0, min2: 0, min4: 0, item: "Empty until 4-min hoagie broil", pan: "Suvie pan" },
+        ingredients: [
+          { name: "Shredded beef (cooked)", qty2: 10, qty4: 20, unit: "oz", aisle: "Meat & Seafood", price2: 6.50, diyTip: "Or use thinly sliced ribeye/steak-umms." },
+          { name: "Bell peppers & onions (sliced)", qty2: 6, qty4: 12, unit: "oz", aisle: "Produce", price2: 1.25, diyTip: "Fresh sliced or frozen fajita blend." },
+          { name: "Jalapeño cheddar cheese sauce", qty2: 0.5, qty4: 1, unit: "cup", aisle: "Dairy & Eggs", price2: 1.75, diyTip: "Store-bought queso/cheddar sauce." },
+          { name: "Hoagie rolls", qty2: 2, qty4: 4, unit: "rolls", aisle: "Bakery & Grains", price2: 1.50, diyTip: "Awesome with homemade Philly rolls!" }
+        ],
+        steps: [
+          "Place shredded beef, peppers & onions, and half the jalapeño cheddar sauce in a Suvie pan; load into the Top Zone. Hold hoagie rolls on top of Suvie.",
+          "Roast at 350°F (27 min for 2 serv, 39 min for 4 serv; select 'From Frozen' = YES if frozen).",
+          "Shred beef with two forks, stir in remaining cheese sauce, and place split hoagie rolls in the Bottom Zone. Confirm 7 min Top Zone broil and 4 min Bottom Zone broil."
+        ]
+      },
+      {
+        id: "suvie-scratch-ribeye-cheesesteaks",
+        title: "Philly Ribeye Cheesesteaks (Slow Cook)",
+        category: "Beef",
+        cuisine: "American",
+        sourceUrl: "https://blog.suvie.com/cheesesteak",
+        isCustom: false,
+        prepMin: 10,
+        cookMin: { 2: 60, 4: 60 },
+        defaultServings: 4,
+        nutrition: { cal: 574, fat: 28, carbs: 45, protein: 33, sodium: 1358 },
+        broilFinish: null,
+        accessories: ["2x Suvie Pans (13\"×7\")"],
+        topZone: { mode: "Slow Cook", temp: 0, min2: 60, min4: 60, item: "Sliced peppers & onions (Slow Cook HIGH)", pan: "Suvie pan (olive oil, salt, pepper, garlic powder)" },
+        bottomZone: { mode: "Slow Cook", temp: 0, min2: 60, min4: 60, item: "Thinly sliced ribeye + provolone cheese (HIGH)", pan: "Suvie pan (drippings serve as au jus!)" },
+        ingredients: [
+          { name: "Ribeye steak (sliced ⅛\" thin)", qty2: 16, qty4: 16, unit: "oz", aisle: "Meat & Seafood", price2: 14.00, diyTip: "Recipe makes 4 servings; freeze 20 min before slicing thin." },
+          { name: "Red & green bell pepper + yellow onion", qty2: 3, qty4: 3, unit: "pcs total", aisle: "Produce", price2: 2.50, diyTip: "Slice ¼\" wide." },
+          { name: "Provolone cheese slices", qty2: 8, qty4: 8, unit: "slices", aisle: "Dairy & Eggs", price2: 2.50, diyTip: "Lay over ribeye in the Suvie pan." },
+          { name: "8-inch hoagie rolls", qty2: 4, qty4: 4, unit: "rolls", aisle: "Bakery & Grains", price2: 3.00, diyTip: "Serve w/ pan drippings on the side for dipping." }
+        ],
+        steps: [
+          "Season thinly sliced ribeye with salt, pepper, garlic powder, and olive oil. Put in a Suvie pan, top with 8 slices of provolone, and load into the Bottom Zone.",
+          "Toss sliced bell peppers and onion with salt, pepper, garlic powder, and olive oil in the second Suvie pan; load into the Top Zone.",
+          "Run Slow Cook on HIGH for 1 hour (both zones match automatically).",
+          "Fill warm hoagie rolls with steak, melted provolone, and peppers/onions; pour pan juices into a bowl for au jus dipping."
+        ]
+      },
+      {
+        id: "suvie-buffalo-chicken-mac-cheese",
+        title: "Buffalo Chicken Mac & Cheese",
+        category: "Chicken",
+        cuisine: "American",
+        sourceUrl: "https://blog.suvie.com/meal-card-buffalo-chicken-mac-cheese",
+        isCustom: false,
+        prepMin: 5,
+        cookMin: { 2: 35, 4: 35 },
+        defaultServings: 4,
+        nutrition: null,
+        broilFinish: null,
+        accessories: ["2x Suvie Pans (13\"×7\")"],
+        topZone: { mode: "Roast", temp: 350, min2: 35, min4: 35, item: "Shredded chicken + buffalo sauce", pan: "Suvie pan" },
+        bottomZone: { mode: "Roast", temp: 350, min2: 35, min4: 35, item: "Mac & cheese tray", pan: "Suvie pan" },
+        ingredients: [
+          { name: "Shredded chicken (cooked)", qty2: 10, qty4: 20, unit: "oz", aisle: "Meat & Seafood", price2: 4.50, diyTip: "Rotisserie or Sunday-prepped shredded breast." },
+          { name: "Buffalo wing sauce", qty2: 0.33, qty4: 0.66, unit: "cup", aisle: "Pantry & Sauces", price2: 0.90, diyTip: "Frank's RedHot Buffalo or Sweet Baby Ray's." },
+          { name: "Macaroni & cheese tray", qty2: 13, qty4: 26, unit: "oz", aisle: "Frozen", price2: 3.50, diyTip: "Store-bought tray (Stouffer's or Trader Joe's)." },
+          { name: "Crispy fried onions", qty2: 0.25, qty4: 0.5, unit: "cup", aisle: "Pantry & Sauces", price2: 0.50, diyTip: "Top before serving for crunch." }
+        ],
+        steps: [
+          "Place shredded chicken in a Suvie pan, pour buffalo sauce over top, and load into the Top Zone.",
+          "Remove plastic from mac & cheese tray, place in the second Suvie pan, and load into the Bottom Zone.",
+          "Run Roast at 350°F for 35 minutes (select 'From Frozen' = YES if frozen).",
+          "Stir buffalo chicken into mac & cheese (or spoon on top) and garnish with crispy fried onions."
+        ]
+      },
+      {
+        id: "suvie-pulled-bbq-chicken-mac",
+        title: "Pulled BBQ Chicken with Mac & Cheese",
+        category: "Chicken",
+        cuisine: "American",
+        sourceUrl: "https://blog.suvie.com/pulled-bbq-chicken-with-mac-and-cheese",
+        isCustom: false,
+        prepMin: 5,
+        cookMin: { 2: 120, 4: 120 },
+        defaultServings: 4,
+        nutrition: null,
+        broilFinish: null,
+        accessories: ["2x Suvie Pans (13\"×7\")"],
+        topZone: { mode: "Slow Cook", temp: 0, min2: 120, min4: 120, item: "Chicken breasts + BBQ sauce (Slow Cook HIGH)", pan: "Suvie pan" },
+        bottomZone: { mode: "Slow Cook", temp: 0, min2: 120, min4: 120, item: "Mac & cheese tray (Slow Cook HIGH)", pan: "Suvie pan" },
+        ingredients: [
+          { name: "Boneless skinless chicken breasts (6 oz each)", qty2: 2, qty4: 4, unit: "breasts", aisle: "Meat & Seafood", price2: 4.00, diyTip: "Shreds easily with two forks after 2 hr Slow Cook." },
+          { name: "BBQ sauce", qty2: 0.5, qty4: 1, unit: "cup", aisle: "Pantry & Sauces", price2: 0.90, diyTip: "Pour over chicken before cooking." },
+          { name: "Macaroni & cheese tray", qty2: 13, qty4: 26, unit: "oz", aisle: "Frozen", price2: 3.50, diyTip: "Remove plastic lid before placing in pan." }
+        ],
+        steps: [
+          "Put chicken breasts in a Suvie pan, pour BBQ sauce over top, and load into the Top Zone.",
+          "Uncover mac & cheese tray, place inside the second Suvie pan, and load into the Bottom Zone.",
+          "Run Slow Cook on HIGH for 2 hours (Cook Now or Schedule with Cool-to-Cook).",
+          "Shred chicken with two forks, stir in sauce, and serve alongside mac & cheese."
+        ]
+      },
+      {
+        id: "suvie-bbq-glazed-meatloaf",
+        title: "BBQ Glazed Meatloaf",
+        category: "Beef",
+        cuisine: "American",
+        sourceUrl: "https://blog.suvie.com/meal-card-bbq-glazed-meatloaf",
+        isCustom: false,
+        prepMin: 15,
+        cookMin: { 2: 55, 4: 55 },
+        defaultServings: 4,
+        nutrition: { cal: 670, fat: 22, carbs: 101, protein: 26, sodium: 2020 },
+        broilFinish: { minutes: 10, note: "Add oiled green beans to pan and broil 10 min until tender-crisp." },
+        accessories: ["Roasting Rack", "2x Suvie Pans (13\"×7\")"],
+        topZone: { mode: "Roast", temp: 350, min2: 45, min4: 45, item: "Meatloaf (beef/pork) + ½ BBQ glaze", pan: "Roasting rack (handles up) in Suvie pan" },
+        bottomZone: { mode: "Roast", temp: 350, min2: 35, min4: 35, item: "Potato purée + butter + milk", pan: "Suvie pan" },
+        ingredients: [
+          { name: "Beef & pork meatloaf (pre-formed)", qty2: 12, qty4: 24, unit: "oz", aisle: "Meat & Seafood", price2: 5.50, diyTip: "Store-bought meatloaf blend or homemade." },
+          { name: "BBQ sauce", qty2: 0.33, qty4: 0.66, unit: "cup", aisle: "Pantry & Sauces", price2: 0.75, diyTip: "Half glazed before cooking, half on the side." },
+          { name: "Mashed potato purée + butter/milk", qty2: 12, qty4: 24, unit: "oz", aisle: "Frozen", price2: 2.00, diyTip: "Bob Evans refrigerated or frozen mashed potatoes." },
+          { name: "Green beans (trimmed)", qty2: 8, qty4: 16, unit: "oz", aisle: "Produce", price2: 1.50, diyTip: "Hold in fridge until final 10-min broil." }
+        ],
+        steps: [
+          "Set meatloaf on roasting rack (handles up) inside a Suvie pan, brush half the BBQ sauce over top, and load into the Top Zone.",
+          "Put potato purée in the second Suvie pan with butter (2 tbsp per 2 serv), milk/water (2 tbsp per 2 serv), salt, and pepper. Load into the Bottom Zone.",
+          "Run Roast at 350°F (Top 45m / Bottom 35m; select 'From Frozen' = YES if frozen).",
+          "Toss green beans with olive oil, salt, and pepper and broil 10 min. Slice meatloaf, drizzle remaining BBQ sauce, and serve."
+        ]
+      },
+      {
+        id: "suvie-swedish-beef-meatballs",
+        title: "Swedish Beef Meatballs",
+        category: "Beef",
+        cuisine: "American",
+        sourceUrl: "https://blog.suvie.com/meal-card-swedish-beef-meatballs",
+        isCustom: false,
+        prepMin: 5,
+        cookMin: { 2: 27, 4: 32 },
+        defaultServings: 4,
+        nutrition: { cal: 740, fat: 41, carbs: 63, protein: 33, sodium: 1560 },
+        broilFinish: { minutes: 7, note: "Stir milk & butter into potatoes, pour green peas on/beside potatoes, and broil 7 min." },
+        accessories: ["2x Suvie Pans (13\"×7\")"],
+        topZone: { mode: "Roast", temp: 325, min2: 15, min4: 20, item: "Swedish beef meatballs", pan: "Suvie pan" },
+        bottomZone: { mode: "Roast", temp: 325, min2: 15, min4: 20, item: "Potato purée + milk + butter", pan: "Suvie pan" },
+        ingredients: [
+          { name: "Swedish beef meatballs (pre-cooked)", qty2: 10, qty4: 20, unit: "oz", aisle: "Frozen", price2: 4.50, diyTip: "Frozen Swedish/homestyle meatballs." },
+          { name: "Swedish cream gravy", qty2: 0.5, qty4: 1, unit: "cup", aisle: "Pantry & Sauces", price2: 1.50, diyTip: "Jarred mushroom/beef gravy + dollop of sour cream." },
+          { name: "Mashed potato purée + milk + butter", qty2: 12, qty4: 24, unit: "oz", aisle: "Frozen", price2: 2.00, diyTip: "Stir together right before broil." },
+          { name: "Frozen green peas", qty2: 6, qty4: 12, unit: "oz", aisle: "Frozen", price2: 0.65, diyTip: "Add to potato pan for the 7-min broil." }
+        ],
+        steps: [
+          "Add Swedish beef meatballs to a Suvie pan; load into the Top Zone.",
+          "Put potatoes in the second Suvie pan with 1 tbsp butter, ½ cup milk/water, salt, and pepper (double for 4 serv); load into the Bottom Zone.",
+          "Run Roast at 325°F (15m for 2 serv, 20m for 4 serv; select 'From Frozen' = YES if frozen).",
+          "Stir potatoes, add green peas on top/beside potatoes, and broil 7 min. Microwave gravy 30 sec increments and spoon over meatballs."
+        ]
+      },
+      {
+        id: "suvie-tomatillo-pulled-pork-tacos",
+        title: "Chef Chad's Tomatillo Pulled Pork Tacos",
+        category: "Pork",
+        cuisine: "Mexican",
+        sourceUrl: "https://blog.suvie.com/meal-card-chef-chads-tomatillo-seasoned-pulled-pork-tacos",
+        isCustom: false,
+        prepMin: 5,
+        cookMin: { 2: 44, 4: 49 },
+        defaultServings: 4,
+        nutrition: { cal: 920, fat: 41, carbs: 78, protein: 64, sodium: 1180 },
+        broilFinish: { minutes: 4, note: "Stir SW veg blend into pork, top w/ pepper jack, put foil-wrapped tortillas in Bottom Zone, broil 4 min." },
+        accessories: ["2x Suvie Pans (13\"×7\")", "Aluminum Foil"],
+        topZone: { mode: "Roast", temp: 365, min2: 25, min4: 30, item: "Pulled pork + peppers & onions + tomatillo sauce", pan: "Suvie pan" },
+        bottomZone: { mode: "Roast", temp: 325, min2: 15, min4: 20, item: "Southwest vegetable blend", pan: "Suvie pan (olive oil, salt & pepper)" },
+        ingredients: [
+          { name: "Shredded pulled pork", qty2: 12, qty4: 24, unit: "oz", aisle: "Meat & Seafood", price2: 4.50, diyTip: "Works great with leftover smoked pork shoulder." },
+          { name: "Tomatillo salsa verde", qty2: 0.5, qty4: 1, unit: "cup", aisle: "Pantry & Sauces", price2: 1.25, diyTip: "Pour over pork & peppers/onions." },
+          { name: "Bell peppers & onions (sliced)", qty2: 6, qty4: 12, unit: "oz", aisle: "Produce", price2: 1.25, diyTip: "Fresh sliced or frozen fajita blend." },
+          { name: "Southwest vegetable blend", qty2: 8, qty4: 16, unit: "oz", aisle: "Frozen", price2: 1.50, diyTip: "Black beans, corn, peppers & onions." },
+          { name: "Flour tortillas + pepper jack cheese", qty2: 4, qty4: 8, unit: "tortillas", aisle: "Bakery & Grains", price2: 2.50, diyTip: "Wrap tortillas in foil for the final 4-min broil." }
+        ],
+        steps: [
+          "Layer pulled pork, peppers & onions, and tomatillo sauce in a Suvie pan; load into the Top Zone.",
+          "Toss SW vegetable blend with olive oil, salt, and pepper in the second Suvie pan; load into the Bottom Zone. Wrap tortillas in foil and rest atop Suvie.",
+          "Run Roast settings (select 'From Frozen' = YES if frozen).",
+          "Stir SW veg blend into pork, top with pepper jack, put foil-wrapped tortillas in the Bottom Zone, and broil 4 min. Finish with lime & cilantro."
+        ]
+      },
+      {
+        id: "suvie-italian-meatball-subs",
+        title: "Italian Meatball Subs with Roasted French Fries",
+        category: "Beef",
+        cuisine: "Italian",
+        sourceUrl: "https://blog.suvie.com/meal-card-italian-meatball-subs-with-roasted-french-fries",
+        isCustom: false,
+        prepMin: 5,
+        cookMin: { 2: 35, 4: 40 },
+        defaultServings: 4,
+        nutrition: { cal: 1040, fat: 42, carbs: 107, protein: 57, sodium: 2720 },
+        broilFinish: { minutes: 5, note: "Assemble open-faced subs on roasting rack (handles down) in Top Zone pan and broil 5 min; fries stay warm below." },
+        accessories: ["Air Fry Basket", "Sheet Pan (12.5\"×7\")", "Roasting Rack", "Suvie Pan (13\"×7\")"],
+        topZone: { mode: "Roast", temp: 375, min2: 20, min4: 20, item: "Italian meatballs + marinara", pan: "Suvie pan" },
+        bottomZone: { mode: "Air Fry", temp: 375, min2: 15, min4: 20, item: "French fries", pan: "Air fry basket w/ sheet pan underneath" },
+        ingredients: [
+          { name: "Italian meatballs (pre-cooked)", qty2: 10, qty4: 20, unit: "oz", aisle: "Meat & Seafood", price2: 4.50, diyTip: "Frozen homestyle or fresh Italian meatballs." },
+          { name: "Marinara sauce", qty2: 0.75, qty4: 1.5, unit: "cup", aisle: "Pantry & Sauces", price2: 1.25, diyTip: "Spoon over meatballs inside split rolls." },
+          { name: "Hoagie rolls", qty2: 2, qty4: 4, unit: "rolls", aisle: "Bakery & Grains", price2: 1.50, diyTip: "Open flat under broiler to melt cheese." },
+          { name: "Shredded mozzarella cheese", qty2: 0.5, qty4: 1, unit: "cup", aisle: "Dairy & Eggs", price2: 1.25, diyTip: "Top subs before 5-min broil." },
+          { name: "Frozen French fries", qty2: 10, qty4: 20, unit: "oz", aisle: "Frozen", price2: 1.50, diyTip: "Air fry basket directly over sheet pan." }
+        ],
+        steps: [
+          "Place Italian meatballs (and marinara) in a Suvie pan; load into the Top Zone.",
+          "Arrange French fries in a single layer in a Suvie Air Fry basket over a sheet pan; load into the Bottom Zone.",
+          "Run Roast + Air Fry settings (both schedulable via Cool-to-Cook on Suvie 3.0+).",
+          "Split hoagie rolls, fill with meatballs, marinara & mozzarella, set open-faced on the roasting rack (handles down) in the Top Zone pan, and broil 5 min."
+        ]
+      },
+      {
+        id: "suvie-beef-meatballs-marinara-penne",
+        title: "Beef Meatballs and Marinara with Penne Pasta",
+        category: "Beef",
+        cuisine: "Italian",
+        sourceUrl: "https://blog.suvie.com/meal-card-beef-meatballs-and-marinara-with-penne",
+        isCustom: false,
+        prepMin: 5,
+        cookMin: { 2: 45, 4: 45 },
+        defaultServings: 4,
+        nutrition: { cal: 440, fat: 22, carbs: 45, protein: 20, sodium: 810 },
+        broilFinish: null,
+        accessories: ["2x Suvie Pans (13\"×7\")"],
+        topZone: { mode: "Roast", temp: 350, min2: 30, min4: 30, item: "Beef meatballs, marinara & penne", pan: "Suvie pan" },
+        bottomZone: { mode: "Roast", temp: 325, min2: 10, min4: 30, item: "Green peas (4 serv: 350°F w/ 2nd tray)", pan: "Suvie pan (1 tbsp oil per 2 serv)" },
+        ingredients: [
+          { name: "Beef meatballs (pre-cooked)", qty2: 8, qty4: 16, unit: "oz", aisle: "Meat & Seafood", price2: 4.00, diyTip: "Frozen Italian beef meatballs." },
+          { name: "Penne pasta (cooked)", qty2: 8, qty4: 16, unit: "oz", aisle: "Bakery & Grains", price2: 1.00, diyTip: "Toss with marinara in the pan." },
+          { name: "Marinara sauce", qty2: 1, qty4: 2, unit: "cup", aisle: "Pantry & Sauces", price2: 1.50, diyTip: "Store-bought or homemade." },
+          { name: "Frozen green peas", qty2: 6, qty4: 12, unit: "oz", aisle: "Frozen", price2: 0.65, diyTip: "For 4 serv, split peas around both meatball pans." }
+        ],
+        steps: [
+          "For 2 servings: load meatballs/marinara/penne in the Top Zone and oiled green peas in the Bottom Zone.",
+          "For 4 servings: split meatballs/marinara/penne across both pans and scatter peas around the edges (Bottom Zone Roast 350°F for 30 min).",
+          "Run Roast settings (select 'From Frozen' = YES if frozen), stir sauce through pasta, and plate."
+        ]
+      },
+      {
+        id: "suvie-easy-meatball-lasagna",
+        title: "Easy Meatball Lasagna (Slow Cook)",
+        category: "Beef",
+        cuisine: "Italian",
+        sourceUrl: "https://blog.suvie.com/easy-meatball-lasagna",
+        isCustom: false,
+        prepMin: 15,
+        cookMin: { 2: 120, 4: 120 },
+        defaultServings: 4,
+        nutrition: { cal: 550, fat: 31, carbs: 30, protein: 35, sodium: 1110 },
+        broilFinish: null,
+        accessories: ["Suvie Pan (13\"×7\")"],
+        topZone: { mode: "None", temp: 0, min2: 0, min4: 0, item: "Empty", pan: "—" },
+        bottomZone: { mode: "Slow Cook", temp: 0, min2: 120, min4: 120, item: "Layered lasagna (Slow Cook LOW)", pan: "Greased Suvie pan" },
+        ingredients: [
+          { name: "Italian meatballs (about 6 large, crumbled)", qty2: 9, qty4: 9, unit: "oz", aisle: "Meat & Seafood", price2: 4.00, diyTip: "Recipe makes 4 servings in one Suvie pan." },
+          { name: "No-boil lasagna sheets", qty2: 5, qty4: 5, unit: "sheets", aisle: "Bakery & Grains", price2: 1.50, diyTip: "Break to fit neatly inside your 13\"×7\" pan." },
+          { name: "Full-fat ricotta + 1 large egg", qty2: 1, qty4: 1, unit: "cup", aisle: "Dairy & Eggs", price2: 2.25, diyTip: "Whisk w/ salt, pepper & 6 oz mozzarella." },
+          { name: "Shredded mozzarella or fontina", qty2: 8, qty4: 8, unit: "oz", aisle: "Dairy & Eggs", price2: 2.50, diyTip: "Reserve 2 oz for the final top layer." },
+          { name: "Marinara sauce + fresh basil", qty2: 1, qty4: 1, unit: "cup", aisle: "Pantry & Sauces", price2: 1.50, diyTip: "Spread ½ cup on bottom of pan first." }
+        ],
+        steps: [
+          "Whisk ricotta, 6 oz mozzarella, 1 egg, ½ tsp salt, and ½ tsp black pepper.",
+          "Spray a Suvie pan with cooking spray. Spread ½ cup marinara on the bottom, layer no-boil lasagna sheets, ½ cup ricotta mix, and half the crumbled meatballs. Repeat layers and top with remaining 2 oz mozzarella.",
+          "Load into Bottom Zone and run Slow Cook on LOW for 2 hours (Cook Now or Schedule with Cool-to-Cook).",
+          "Rest 10 minutes before slicing and garnish with chopped fresh basil."
+        ]
+      },
+      {
+        id: "suvie-bbq-baby-back-ribs",
+        title: "BBQ Baby Back Ribs with Cornbread & Green Beans",
+        category: "Pork",
+        cuisine: "American",
+        sourceUrl: "https://blog.suvie.com/bbq-baby-back-ribs-with-cornbread-green-beans",
+        isCustom: false,
+        prepMin: 5,
+        cookMin: { 2: 35, 4: 45 },
+        defaultServings: 4,
+        nutrition: { cal: 880, fat: 32, carbs: 78, protein: 66, sodium: 1560 },
+        broilFinish: null,
+        accessories: ["2x Suvie Pans (13\"×7\")"],
+        topZone: { mode: "Roast", temp: 350, min2: 25, min4: 35, item: "Baby back ribs (meat-side up) + ½ BBQ sauce", pan: "Suvie pan" },
+        bottomZone: { mode: "Roast", temp: 300, min2: 10, min4: 10, item: "Green beans", pan: "Suvie pan (1 tbsp oil per 2 serv)" },
+        ingredients: [
+          { name: "Baby back ribs (cooked/smoked half-rack)", qty2: 16, qty4: 32, unit: "oz", aisle: "Meat & Seafood", price2: 8.50, diyTip: "Awesome way to finish smoked ribs from your weekend cook." },
+          { name: "BBQ sauce", qty2: 0.5, qty4: 1, unit: "cup", aisle: "Pantry & Sauces", price2: 0.90, diyTip: "Half before cooking, half on the side." },
+          { name: "Green beans (trimmed)", qty2: 8, qty4: 16, unit: "oz", aisle: "Produce", price2: 1.50, diyTip: "Garnish w/ crispy fried onions." },
+          { name: "Cornbread squares + crispy fried onions", qty2: 2, qty4: 4, unit: "servings", aisle: "Bakery & Grains", price2: 1.75, diyTip: "Warm cornbread on top of Suvie." }
+        ],
+        steps: [
+          "Place baby back ribs meat-side up in a Suvie pan, squeeze half the BBQ sauce over top, and load into the Top Zone.",
+          "Toss green beans with olive oil, salt, and pepper in the second Suvie pan; load into the Bottom Zone. Set cornbread on top of Suvie to warm.",
+          "Run Roast settings (select 'From Frozen' = YES if frozen).",
+          "Plate ribs, cornbread, and green beans topped with crispy fried onions and extra BBQ sauce."
+        ]
+      },
+      {
+        id: "suvie-rigatoni-bolognese",
+        title: "Rigatoni Bolognese",
+        category: "Beef",
+        cuisine: "Italian",
+        sourceUrl: "https://blog.suvie.com/meal-card-rigatoni-bolognese",
+        isCustom: false,
+        prepMin: 5,
+        cookMin: { 2: 30, 4: 35 },
+        defaultServings: 4,
+        nutrition: { cal: 590, fat: 23, carbs: 58, protein: 31, sodium: 1000 },
+        broilFinish: null,
+        accessories: ["2x Suvie Pans (13\"×7\")"],
+        topZone: { mode: "Roast", temp: 300, min2: 15, min4: 20, item: "Rigatoni + bolognese sauce", pan: "Suvie pan (pasta covered in sauce)" },
+        bottomZone: { mode: "Roast", temp: 350, min2: 10, min4: 15, item: "Broccoli florets", pan: "Suvie pan (olive oil, salt & pepper)" },
+        ingredients: [
+          { name: "Rigatoni pasta (cooked)", qty2: 8, qty4: 16, unit: "oz", aisle: "Bakery & Grains", price2: 1.25, diyTip: "Cook dry rigatoni al dente or use fresh pasta." },
+          { name: "Beef bolognese sauce", qty2: 1, qty4: 2, unit: "cup", aisle: "Pantry & Sauces", price2: 4.50, diyTip: "Jarred Rao's Bolognese or homemade meat sauce." },
+          { name: "Broccoli florets", qty2: 8, qty4: 16, unit: "oz", aisle: "Produce", price2: 1.50, diyTip: "Toss generously with olive oil, salt & pepper." },
+          { name: "Shredded parmesan & garlic chips", qty2: 0.25, qty4: 0.5, unit: "cup", aisle: "Dairy & Eggs", price2: 0.85, diyTip: "Top broccoli with crispy fried garlic chips." }
+        ],
+        steps: [
+          "Thaw bolognese sauce in hot water if frozen.",
+          "Open rigatoni into a Suvie pan, pour bolognese evenly over top so pasta is fully covered, and load into the Top Zone.",
+          "Add broccoli to the second Suvie pan with olive oil, salt, and pepper. Load into the Bottom Zone.",
+          "Input Roast settings (select 'From Frozen' = YES if frozen). Stir pasta and sauce together, plate with broccoli, and finish with parmesan and garlic chips."
+        ]
+      },
+      {
+        id: "suvie-pasta-alla-bolognese",
+        title: "Pasta alla Bolognese with Roasted Broccoli",
+        category: "Beef",
+        cuisine: "Italian",
+        sourceUrl: "https://blog.suvie.com/meal-card-pasta-alla-bolognese",
+        isCustom: false,
+        prepMin: 5,
+        cookMin: { 2: 30, 4: 35 },
+        defaultServings: 4,
+        nutrition: { cal: 530, fat: 22, carbs: 47, protein: 31, sodium: 870 },
+        broilFinish: { minutes: 7, note: "Stir penne & bolognese together, top with mozzarella, return pan to Suvie and broil 7 min." },
+        accessories: ["2x Suvie Pans (13\"×7\")"],
+        topZone: { mode: "Roast", temp: 300, min2: 15, min4: 25, item: "Penne pasta + bolognese sauce", pan: "Suvie pan" },
+        bottomZone: { mode: "Roast", temp: 350, min2: 10, min4: 15, item: "Broccoli florets", pan: "Suvie pan (1 tbsp oil per 2 serv, salt & pepper)" },
+        ingredients: [
+          { name: "Penne pasta (cooked)", qty2: 8, qty4: 16, unit: "oz", aisle: "Bakery & Grains", price2: 1.00, diyTip: "Slightly undercook for great texture after roasting." },
+          { name: "Beef bolognese sauce", qty2: 1, qty4: 2, unit: "cup", aisle: "Pantry & Sauces", price2: 4.50, diyTip: "Store-bought or homemade ground beef sauce." },
+          { name: "Shredded mozzarella cheese", qty2: 0.5, qty4: 1, unit: "cup", aisle: "Dairy & Eggs", price2: 1.25, diyTip: "Sprinkle on top before the 7-min broil." },
+          { name: "Broccoli florets", qty2: 8, qty4: 16, unit: "oz", aisle: "Produce", price2: 1.50, diyTip: "Keep warm in Bottom Zone during broil." }
+        ],
+        steps: [
+          "Pour bolognese over penne in a Suvie pan and load into the Top Zone.",
+          "Toss broccoli with olive oil (1 tbsp per 2 servings), salt, and pepper in the second Suvie pan. Load into the Bottom Zone.",
+          "Run Roast settings (select 'From Frozen' = YES if frozen).",
+          "Stir penne and bolognese together, sprinkle mozzarella over top, and broil 7 minutes until bubbly."
+        ]
+      },
+      {
+        id: "suvie-pesto-chicken-meatball-rigatoni",
+        title: "Pesto Chicken Meatball Rigatoni Bake",
+        category: "Chicken",
+        cuisine: "Italian",
+        sourceUrl: "https://blog.suvie.com/meal-card-pesto-chicken-meatball-rigatoni-bake",
+        isCustom: false,
+        prepMin: 5,
+        cookMin: { 2: 35, 4: 45 },
+        defaultServings: 4,
+        nutrition: { cal: 680, fat: 33, carbs: 61, protein: 34, sodium: 1150 },
+        broilFinish: null,
+        accessories: ["2x Suvie Pans (13\"×7\")"],
+        topZone: { mode: "Roast", temp: 315, min2: 15, min4: 20, item: "Rigatoni + chicken meatballs + pesto", pan: "Suvie pan (Suvie 3.0+ times)" },
+        bottomZone: { mode: "Roast", temp: 350, min2: 10, min4: 15, item: "Parisian carrots", pan: "Suvie pan (olive oil, salt & pepper; Suvie 3.0+ times)" },
+        ingredients: [
+          { name: "Pre-cooked chicken meatballs", qty2: 8, qty4: 16, unit: "oz", aisle: "Meat & Seafood", price2: 4.50, diyTip: "Fontina, Italian, or kale chicken meatballs." },
+          { name: "Rigatoni pasta (cooked)", qty2: 8, qty4: 16, unit: "oz", aisle: "Bakery & Grains", price2: 1.25, diyTip: "Toss well with thawed pesto." },
+          { name: "Basil pesto", qty2: 3, qty4: 6, unit: "tbsp", aisle: "Pantry & Sauces", price2: 1.75, diyTip: "Refrigerated jarred pesto." },
+          { name: "Parisian or baby carrots", qty2: 8, qty4: 16, unit: "oz", aisle: "Produce", price2: 1.50, diyTip: "Finish with garlic herb butter after roasting." },
+          { name: "Garlic herb butter", qty2: 2, qty4: 4, unit: "tbsp", aisle: "Dairy & Eggs", price2: 0.75, diyTip: "Stir into carrots right before plating." }
+        ],
+        steps: [
+          "Layer rigatoni and chicken meatballs in a Suvie pan, pour pesto evenly over top, and load into the Top Zone.",
+          "Toss carrots with olive oil, salt, and pepper in the second Suvie pan. Load into the Bottom Zone.",
+          "Run Suvie 3.0+ Roast settings (select 'From Frozen' = YES if frozen).",
+          "Stir pasta, meatballs, and pesto together. Toss hot carrots with garlic herb butter and plate."
+        ]
+      },
+      {
+        id: "suvie-crispy-chicken-piccata-pasta",
+        title: "Crispy Chicken Piccata Pasta",
+        category: "Chicken",
+        cuisine: "Italian",
+        sourceUrl: "https://blog.suvie.com/meal-card-crispy-chicken-piccata-pasta",
+        isCustom: false,
+        prepMin: 5,
+        cookMin: { 2: 35, 4: 40 },
+        defaultServings: 4,
+        nutrition: { cal: 510, fat: 13, carbs: 70, protein: 25, sodium: 900 },
+        broilFinish: null,
+        accessories: ["Air Fry Basket", "Sheet Pan (12.5\"×7\")", "Suvie Pan (13\"×7\")"],
+        topZone: { mode: "Air Fry", temp: 375, min2: 20, min4: 20, item: "Breaded chicken cutlet", pan: "Air fry basket w/ sheet pan underneath" },
+        bottomZone: { mode: "Roast", temp: 300, min2: 20, min4: 25, item: "Penne pasta + green peas + piccata sauce", pan: "Suvie pan" },
+        ingredients: [
+          { name: "Breaded chicken cutlets (frozen)", qty2: 2, qty4: 4, unit: "cutlets", aisle: "Frozen", price2: 4.50, diyTip: "Store-bought breaded cutlets crisp great in Suvie Air Fry." },
+          { name: "Penne pasta (cooked)", qty2: 8, qty4: 16, unit: "oz", aisle: "Bakery & Grains", price2: 1.00, diyTip: "Mix with frozen peas in the pan." },
+          { name: "Lemon caper piccata sauce", qty2: 0.5, qty4: 1, unit: "cup", aisle: "Pantry & Sauces", price2: 1.50, diyTip: "Butter, lemon juice, capers & splash of chicken broth." },
+          { name: "Frozen green peas", qty2: 6, qty4: 12, unit: "oz", aisle: "Frozen", price2: 0.65, diyTip: "No need to thaw before loading." }
+        ],
+        steps: [
+          "Combine penne and peas in a Suvie pan, pour piccata sauce over top, and load into the Bottom Zone.",
+          "Arrange breaded chicken cutlets in a Suvie Air Fry basket over a sheet pan (to catch crumbs) and load into the Top Zone.",
+          "Run dual-zone Air Fry + Roast settings (both schedulable with Cool-to-Cook on Suvie 3.0+).",
+          "Slice crispy chicken, stir penne, peas, and piccata sauce together, and combine in bowls."
+        ]
+      },
+      {
+        id: "suvie-chicken-parm-penne",
+        title: "Chicken Parm with Whole Grain Penne Pasta",
+        category: "Chicken",
+        cuisine: "Italian",
+        sourceUrl: "https://blog.suvie.com/meal-card-chicken-parm-with-whole-grain-penne-pasta",
+        isCustom: false,
+        prepMin: 5,
+        cookMin: { 2: 45, 4: 45 },
+        defaultServings: 4,
+        nutrition: { cal: 560, fat: 7, carbs: 56, protein: 32, sodium: 960 },
+        broilFinish: null,
+        accessories: ["2x Suvie Pans (13\"×7\")"],
+        topZone: { mode: "Roast", temp: 350, min2: 30, min4: 30, item: "Chicken parm + whole grain penne", pan: "Suvie pan" },
+        bottomZone: { mode: "Roast", temp: 325, min2: 15, min4: 30, item: "Broccoli florets (4 serv: 350°F)", pan: "Suvie pan (olive oil, salt & pepper)" },
+        ingredients: [
+          { name: "Breaded chicken breast + marinara + mozzarella", qty2: 2, qty4: 4, unit: "servings", aisle: "Meat & Seafood", price2: 5.50, diyTip: "Bake in foil tray or directly in Suvie pan." },
+          { name: "Whole grain penne pasta (cooked)", qty2: 8, qty4: 16, unit: "oz", aisle: "Bakery & Grains", price2: 1.25, diyTip: "Layer underneath chicken parm." },
+          { name: "Broccoli florets", qty2: 8, qty4: 16, unit: "oz", aisle: "Produce", price2: 1.50, diyTip: "For 4 serv, split broccoli around both pans." }
+        ],
+        steps: [
+          "For 2 servings: place chicken parm + penne in the Top Zone and oiled broccoli in the Bottom Zone.",
+          "For 4 servings: split broccoli around both chicken parm pans (Bottom Zone Roast 350°F for 30 min).",
+          "Run Roast settings (select 'From Frozen' = YES if frozen) and plate."
+        ]
+      },
+      {
+        id: "suvie-chicken-pesto-tortellini",
+        title: "Chicken Pesto Tortellini with Green Peas",
+        category: "Chicken",
+        cuisine: "Italian",
+        sourceUrl: "https://blog.suvie.com/meal-card-chicken-pesto-tortellini",
+        isCustom: false,
+        prepMin: 5,
+        cookMin: { 2: 35, 4: 45 },
+        defaultServings: 4,
+        nutrition: null,
+        broilFinish: { minutes: 7, note: "Stir chicken into pasta/peas/pesto, top with mozzarella, return to Bottom Zone and broil 7 min." },
+        accessories: ["2x Suvie Pans (13\"×7\")"],
+        topZone: { mode: "Roast", temp: 325, min2: 12, min4: 20, item: "Diced chicken (pre-cooked)", pan: "Suvie pan (1 tbsp oil per 2 serv, salt & pepper)" },
+        bottomZone: { mode: "Roast", temp: 300, min2: 15, min4: 25, item: "Cheese tortellini + green peas + pesto", pan: "Suvie pan" },
+        ingredients: [
+          { name: "Grilled diced chicken (pre-cooked)", qty2: 10, qty4: 20, unit: "oz", aisle: "Meat & Seafood", price2: 4.50, diyTip: "Leftover grilled or rotisserie diced chicken." },
+          { name: "Cheese tortellini", qty2: 9, qty4: 18, unit: "oz", aisle: "Dairy & Eggs", price2: 3.50, diyTip: "Refrigerated or frozen cheese tortellini." },
+          { name: "Basil pesto", qty2: 3, qty4: 6, unit: "tbsp", aisle: "Pantry & Sauces", price2: 1.75, diyTip: "Pour over tortellini and peas." },
+          { name: "Frozen green peas", qty2: 6, qty4: 12, unit: "oz", aisle: "Frozen", price2: 0.65, diyTip: "Break up frozen peas before opening." },
+          { name: "Shredded mozzarella cheese", qty2: 0.5, qty4: 1, unit: "cup", aisle: "Dairy & Eggs", price2: 1.25, diyTip: "Broil on top for 7 min to melt." }
+        ],
+        steps: [
+          "Pour tortellini, green peas, and pesto into a Suvie pan; load into the Bottom Zone.",
+          "Add diced chicken with olive oil, salt, and pepper into the second Suvie pan; load into the Top Zone.",
+          "Run Roast settings (select 'From Frozen' = YES if frozen).",
+          "Combine chicken with pasta, top with mozzarella, and broil 7 minutes in the Bottom Zone."
+        ]
+      },
+      {
+        id: "suvie-fajita-grilled-chicken",
+        title: "Fajita Grilled Chicken",
+        category: "Chicken",
+        cuisine: "Mexican",
+        sourceUrl: "https://blog.suvie.com/meal-card-fajita-grilled-chicken",
+        isCustom: false,
+        prepMin: 5,
+        cookMin: { 2: 25, 4: 30 },
+        defaultServings: 4,
+        nutrition: { cal: 760, fat: 36, carbs: 58, protein: 53, sodium: 850 },
+        broilFinish: null,
+        accessories: ["2x Suvie Pans (13\"×7\")", "Aluminum Foil"],
+        topZone: { mode: "Roast", temp: 350, min2: 15, min4: 20, item: "Grilled diced chicken + peppers & onions", pan: "Suvie pan (olive oil, salt & pepper)" },
+        bottomZone: { mode: "Roast", temp: 300, min2: 10, min4: 10, item: "Foil-wrapped flour tortillas", pan: "Suvie pan" },
+        ingredients: [
+          { name: "Grilled diced chicken (pre-cooked)", qty2: 10, qty4: 20, unit: "oz", aisle: "Meat & Seafood", price2: 4.50, diyTip: "Season with fajita or taco seasoning." },
+          { name: "Bell peppers & onions (sliced)", qty2: 8, qty4: 16, unit: "oz", aisle: "Produce", price2: 1.50, diyTip: "Fresh sliced or bagged frozen fajita mix." },
+          { name: "Flour tortillas", qty2: 4, qty4: 8, unit: "tortillas", aisle: "Bakery & Grains", price2: 1.50, diyTip: "Wrap tightly in aluminum foil to warm." },
+          { name: "Avocado (sliced or mash cup)", qty2: 1, qty4: 2, unit: "avocados", aisle: "Produce", price2: 1.50, diyTip: "Add cold after cooking." },
+          { name: "Cilantro lime crema", qty2: 3, qty4: 6, unit: "tbsp", aisle: "Dairy & Eggs", price2: 1.00, diyTip: "Sour cream + lime juice + chopped cilantro." }
+        ],
+        steps: [
+          "Arrange diced chicken surrounded by peppers and onions in a Suvie pan. Drizzle with olive oil, salt, and pepper. Load into the Top Zone.",
+          "Wrap flour tortillas tightly in aluminum foil, place in the second Suvie pan, and load into the Bottom Zone.",
+          "Run Roast settings (select 'From Frozen' = YES if frozen).",
+          "Fill warm tortillas with chicken, peppers/onions, avocado, and drizzle with cilantro lime crema."
+        ]
+      },
+      {
+        id: "suvie-salsa-chicken-taco-bowl",
+        title: "Salsa Chicken Taco Bowl with Crunchy Tortilla Strips",
+        category: "Chicken",
+        cuisine: "Mexican",
+        sourceUrl: "https://blog.suvie.com/meal-card-salsa-chicken-taco-bowl",
+        isCustom: false,
+        prepMin: 5,
+        cookMin: { 2: 37, 4: 47 },
+        defaultServings: 4,
+        nutrition: { cal: 540, fat: 9, carbs: 70, protein: 45, sodium: 960 },
+        broilFinish: null,
+        accessories: ["Roasting Rack", "2x Suvie Pans (13\"×7\")"],
+        topZone: { mode: "Roast", temp: 350, min2: 22, min4: 32, item: "Chicken breasts + Cajun seasoning", pan: "Roasting rack (handles up; Suvie 3.0+ times)" },
+        bottomZone: { mode: "Roast", temp: 325, min2: 15, min4: 20, item: "White rice + Southwest vegetable blend", pan: "Suvie pan (olive oil, salt & pepper)" },
+        ingredients: [
+          { name: "Boneless skinless chicken breasts", qty2: 2, qty4: 4, unit: "breasts", aisle: "Meat & Seafood", price2: 4.00, diyTip: "Sprinkle ½ tsp Cajun/taco seasoning per breast." },
+          { name: "Cooked white rice", qty2: 1.5, qty4: 3, unit: "cups", aisle: "Bakery & Grains", price2: 0.75, diyTip: "Microwave pouch or leftover jasmine rice." },
+          { name: "Southwest vegetable blend", qty2: 8, qty4: 16, unit: "oz", aisle: "Frozen", price2: 1.50, diyTip: "Frozen corn, black beans, bell peppers & onion." },
+          { name: "Tomato salsa", qty2: 0.5, qty4: 1, unit: "cup", aisle: "Pantry & Sauces", price2: 0.90, diyTip: "Spoon over plated bowls." },
+          { name: "Crunchy tortilla strips", qty2: 0.5, qty4: 1, unit: "cup", aisle: "Pantry & Sauces", price2: 0.65, diyTip: "Garnish right before serving." }
+        ],
+        steps: [
+          "Place chicken breasts on the Suvie roasting rack (handles up) inside a Suvie pan. Drizzle with olive oil and dust with Cajun seasoning. Load into the Top Zone.",
+          "Mix white rice and Southwest vegetable blend in the second Suvie pan with olive oil, salt, and pepper. Load into the Bottom Zone.",
+          "Run Suvie 3.0+ Roast settings (select 'From Frozen' = YES if frozen).",
+          "Rest chicken 4 minutes, slice over rice & veggies, spoon salsa on top, and finish with tortilla strips."
+        ]
+      },
+      {
+        id: "suvie-chicken-taco-bowl",
+        title: "Chicken Taco Bowl",
+        category: "Chicken",
+        cuisine: "Mexican",
+        sourceUrl: "https://blog.suvie.com/suvie-meals-chicken-taco-bowl",
+        isCustom: false,
+        prepMin: 5,
+        cookMin: { 2: 37, 4: 47 },
+        defaultServings: 4,
+        nutrition: { cal: 440, fat: 8, carbs: 71, protein: 22, sodium: 830 },
+        broilFinish: null,
+        accessories: ["Roasting Rack", "2x Suvie Pans (13\"×7\")"],
+        topZone: { mode: "Roast", temp: 360, min2: 27, min4: 37, item: "Chicken breasts (seasoned)", pan: "Roasting rack in Suvie pan" },
+        bottomZone: { mode: "Roast", temp: 325, min2: 15, min4: 20, item: "White rice + corn/black beans + tomatillo salsa", pan: "Suvie pan (+ 2 tbsp water)" },
+        ingredients: [
+          { name: "Chicken breasts (7 oz each)", qty2: 2, qty4: 4, unit: "breasts", aisle: "Meat & Seafood", price2: 4.00, diyTip: "Add 1–2 tsp homemade taco seasoning." },
+          { name: "Cooked white rice", qty2: 10, qty4: 20, unit: "oz", aisle: "Bakery & Grains", price2: 0.90, diyTip: "Stir together with corn & black beans." },
+          { name: "Corn & black bean mix", qty2: 8, qty4: 16, unit: "oz", aisle: "Frozen", price2: 1.25, diyTip: "Frozen corn + drained canned black beans." },
+          { name: "Tomatillo salsa verde", qty2: 6, qty4: 12, unit: "oz", aisle: "Pantry & Sauces", price2: 1.25, diyTip: "Add 2 tbsp water to keep rice moist." }
+        ],
+        steps: [
+          "Place chicken breasts on roasting rack inside a Suvie pan; load into the Top Zone.",
+          "Combine rice, corn & black beans, olive oil, salt, pepper, tomatillo salsa, and 2 tbsp water in the second Suvie pan; load into the Bottom Zone.",
+          "Run Roast settings (select 'From Frozen' = YES if frozen), stir rice, and top with sliced chicken."
+        ]
+      },
+      {
+        id: "suvie-smothered-southwest-chicken",
+        title: "Smothered Southwest Chicken",
+        category: "Chicken",
+        cuisine: "Mexican",
+        sourceUrl: "https://blog.suvie.com/meal-card-smothered-southwest-chicken",
+        isCustom: false,
+        prepMin: 5,
+        cookMin: { 2: 40, 4: 50 },
+        defaultServings: 4,
+        nutrition: { cal: 470, fat: 20, carbs: 22, protein: 51, sodium: 630 },
+        broilFinish: null,
+        accessories: ["Roasting Rack", "2x Suvie Pans (13\"×7\")"],
+        topZone: { mode: "Roast", temp: 350, min2: 27, min4: 39, item: "Chicken breasts", pan: "Roasting rack (handles up) in Suvie pan" },
+        bottomZone: { mode: "Roast", temp: 325, min2: 15, min4: 20, item: "Southwest veg mix + jalapeño cheddar sauce", pan: "Suvie pan" },
+        ingredients: [
+          { name: "Boneless skinless chicken breasts", qty2: 2, qty4: 4, unit: "breasts", aisle: "Meat & Seafood", price2: 4.00, diyTip: "Season w/ olive oil, salt & pepper." },
+          { name: "Southwest vegetable mix", qty2: 8, qty4: 16, unit: "oz", aisle: "Frozen", price2: 1.50, diyTip: "Black beans, roasted tomatoes, peppers & corn." },
+          { name: "Jalapeño cheddar sauce (queso)", qty2: 0.5, qty4: 1, unit: "cup", aisle: "Dairy & Eggs", price2: 1.75, diyTip: "Store-bought jarred queso blanco or jalapeño cheddar dip." }
+        ],
+        steps: [
+          "Place chicken breasts on roasting rack in a Suvie pan; season with olive oil, salt, and pepper. Load into the Top Zone.",
+          "Add Southwest vegetables and jalapeño cheddar sauce into the second Suvie pan; load into the Bottom Zone.",
+          "Run Roast settings (select 'From Frozen' = YES if frozen). Rest chicken 4 minutes, stir veggies/sauce, and spoon over chicken."
+        ]
+      },
+      {
+        id: "suvie-chile-verde-beef-enchilada",
+        title: "Chile Verde Beef Enchilada-Style Bake",
+        category: "Beef",
+        cuisine: "Mexican",
+        sourceUrl: "https://blog.suvie.com/meal-card-chile-verde-beef-enchilada-style-bake",
+        isCustom: false,
+        prepMin: 5,
+        cookMin: { 2: 35, 4: 45 },
+        defaultServings: 4,
+        nutrition: { cal: 690, fat: 42, carbs: 17, protein: 37, sodium: 1400 },
+        broilFinish: { minutes: 5, note: "Combine beef + veggies in one pan, top with pepper jack cheese, and broil 5 min in Top Zone." },
+        accessories: ["2x Suvie Pans (13\"×7\")"],
+        topZone: { mode: "Roast", temp: 350, min2: 15, min4: 25, item: "Ground beef + half tomatillo sauce", pan: "Suvie pan" },
+        bottomZone: { mode: "Roast", temp: 325, min2: 15, min4: 20, item: "Cauliflower rice + peppers & onions + taco seasoning", pan: "Suvie pan" },
+        ingredients: [
+          { name: "Ground beef (cooked/browned)", qty2: 10, qty4: 20, unit: "oz", aisle: "Meat & Seafood", price2: 4.50, diyTip: "Brown ahead on Sunday prep for fast weeknight cooking." },
+          { name: "Cauliflower rice (frozen)", qty2: 8, qty4: 16, unit: "oz", aisle: "Frozen", price2: 1.75, diyTip: "Or swap white/Spanish rice if not low-carb." },
+          { name: "Peppers & onions (diced)", qty2: 6, qty4: 12, unit: "oz", aisle: "Produce", price2: 1.25, diyTip: "Fresh or frozen fajita blend." },
+          { name: "Tomatillo salsa verde", qty2: 0.5, qty4: 1, unit: "cup", aisle: "Pantry & Sauces", price2: 1.25, diyTip: "Half over beef, half reserved for serving." },
+          { name: "Pepper jack cheese + taco seasoning", qty2: 0.5, qty4: 1, unit: "cup", aisle: "Dairy & Eggs", price2: 1.75, diyTip: "Melts golden during 5-min broil." }
+        ],
+        steps: [
+          "Place ground beef in a Suvie pan with half the tomatillo sauce; load into the Top Zone.",
+          "Toss cauliflower rice, peppers & onions with olive oil and taco seasoning in the second Suvie pan; load into the Bottom Zone.",
+          "Run Roast settings (select 'From Frozen' = YES if frozen).",
+          "Stir beef into veggies, top with pepper jack cheese, broil 5 min, and drizzle reserved tomatillo sauce."
+        ]
+      },
+      {
+        id: "suvie-beef-enchilada-bowl",
+        title: "Beef Enchilada Bowl",
+        category: "Beef",
+        cuisine: "Mexican",
+        sourceUrl: "https://blog.suvie.com/meal-card-beef-enchilada-bowl",
+        isCustom: false,
+        prepMin: 5,
+        cookMin: { 2: 35, 4: 46 },
+        defaultServings: 4,
+        nutrition: { cal: 770, fat: 29, carbs: 85, protein: 43, sodium: 1280 },
+        broilFinish: { minutes: 7, note: "Combine everything in one pan, top with pepper jack cheese, return to Bottom Zone and broil 7 min." },
+        accessories: ["2x Suvie Pans (13\"×7\")"],
+        topZone: { mode: "Roast", temp: 350, min2: 27, min4: 39, item: "Shredded beef + red enchilada sauce", pan: "Suvie pan" },
+        bottomZone: { mode: "Roast", temp: 325, min2: 15, min4: 20, item: "Brown rice + SW vegetable blend", pan: "Suvie pan (olive oil, salt & pepper)" },
+        ingredients: [
+          { name: "Shredded beef (cooked)", qty2: 10, qty4: 20, unit: "oz", aisle: "Meat & Seafood", price2: 6.50, diyTip: "Use leftover chuck roast or pressure-cooked beef." },
+          { name: "Red enchilada sauce", qty2: 0.5, qty4: 1, unit: "cup", aisle: "Pantry & Sauces", price2: 1.00, diyTip: "Store-bought canned enchilada sauce." },
+          { name: "Cooked brown rice", qty2: 1.5, qty4: 3, unit: "cups", aisle: "Bakery & Grains", price2: 0.75, diyTip: "Microwave pouch or batch-cooked brown rice." },
+          { name: "Southwest vegetable blend", qty2: 8, qty4: 16, unit: "oz", aisle: "Frozen", price2: 1.50, diyTip: "Frozen corn, black beans, bell peppers." },
+          { name: "Pepper jack cheese (shredded)", qty2: 0.5, qty4: 1, unit: "cup", aisle: "Dairy & Eggs", price2: 1.50, diyTip: "Broil on top at the end." }
+        ],
+        steps: [
+          "Place shredded beef and red enchilada sauce in a Suvie pan; load into the Top Zone.",
+          "Combine brown rice and SW vegetable blend with olive oil, salt, and pepper in the second Suvie pan; load into the Bottom Zone.",
+          "Run Roast settings (select 'From Frozen' = YES if frozen).",
+          "Combine both pans together, top with pepper jack cheese, and broil 7 minutes in the Bottom Zone."
+        ]
+      },
+      {
+        id: "suvie-country-pork-tenderloin",
+        title: "Country Pork Tenderloin",
+        category: "Pork",
+        cuisine: "American",
+        sourceUrl: "https://blog.suvie.com/meal-card-country-pork-tenderloin",
+        isCustom: false,
+        prepMin: 5,
+        cookMin: { 2: 40, 4: 45 },
+        defaultServings: 4,
+        nutrition: { cal: 590, fat: 30, carbs: 37, protein: 47, sodium: 1740 },
+        broilFinish: null,
+        accessories: ["Roasting Rack", "2x Suvie Pans (13\"×7\")"],
+        topZone: { mode: "Roast", temp: 325, min2: 25, min4: 30, item: "Pork tenderloin (herb encrusted)", pan: "Roasting rack (handles up) in Suvie pan" },
+        bottomZone: { mode: "Roast", temp: 325, min2: 15, min4: 20, item: "Creamed spinach", pan: "Suvie pan (olive oil, salt & pepper)" },
+        ingredients: [
+          { name: "Pork tenderloin", qty2: 12, qty4: 24, unit: "oz", aisle: "Meat & Seafood", price2: 4.50, diyTip: "Check for 145°F internal temp when done." },
+          { name: "Creamed spinach", qty2: 10, qty4: 20, unit: "oz", aisle: "Frozen", price2: 2.00, diyTip: "Frozen boxed creamed spinach works directly." },
+          { name: "Onion bacon gravy", qty2: 0.5, qty4: 1, unit: "cup", aisle: "Pantry & Sauces", price2: 1.50, diyTip: "Jarred caramelized onion/mushroom gravy + bacon crumbles." },
+          { name: "Cornbread squares", qty2: 2, qty4: 4, unit: "squares", aisle: "Bakery & Grains", price2: 1.25, diyTip: "Warm on top of Suvie while roasting." }
+        ],
+        steps: [
+          "Place pork tenderloin on the Suvie roasting rack (handles up) inside a Suvie pan; load into the Top Zone.",
+          "Place creamed spinach in the second Suvie pan with olive oil, salt, and pepper; load into the Bottom Zone. Set cornbread on top of Suvie to warm.",
+          "Run Roast settings (select 'From Frozen' = YES if frozen).",
+          "Rest pork 4 minutes, slice, warm gravy 30 sec in microwave, and plate with creamed spinach & cornbread."
+        ]
+      },
+      {
+        id: "suvie-panko-crusted-pork-chop",
+        title: "Panko Crusted Pork Chop",
+        category: "Pork",
+        cuisine: "American",
+        sourceUrl: "https://blog.suvie.com/meal-card-panko-crusted-pork-chop",
+        isCustom: false,
+        prepMin: 5,
+        cookMin: { 2: 37, 4: 47 },
+        defaultServings: 4,
+        nutrition: { cal: 730, fat: 16, carbs: 91, protein: 52, sodium: 1230 },
+        broilFinish: null,
+        accessories: ["Roasting Rack", "2x Suvie Pans (13\"×7\")"],
+        topZone: { mode: "Roast", temp: 325, min2: 22, min4: 27, item: "Pork chops + Dijon + panko", pan: "Roasting rack (handles up; Suvie 3.0+ times)" },
+        bottomZone: { mode: "Roast", temp: 350, min2: 15, min4: 20, item: "Parisian or baby carrots", pan: "Suvie pan (drizzle w/ BBQ sauce after)" },
+        ingredients: [
+          { name: "Boneless pork chops", qty2: 2, qty4: 4, unit: "chops", aisle: "Meat & Seafood", price2: 4.50, diyTip: "Verify 145°F internal temp." },
+          { name: "Dijon mustard", qty2: 2, qty4: 4, unit: "tbsp", aisle: "Pantry & Sauces", price2: 0.40, diyTip: "Acts as glue for the panko crust." },
+          { name: "Panko breadcrumbs", qty2: 0.5, qty4: 1, unit: "cup", aisle: "Pantry & Sauces", price2: 0.50, diyTip: "Mix w/ pinch of salt & 2 tbsp olive oil per 2 serv." },
+          { name: "Parisian or baby carrots", qty2: 8, qty4: 16, unit: "oz", aisle: "Produce", price2: 1.50, diyTip: "Toss w/ BBQ sauce after roasting." },
+          { name: "BBQ sauce + cornbread", qty2: 2, qty4: 4, unit: "servings", aisle: "Bakery & Grains", price2: 1.75, diyTip: "Warm cornbread on top of Suvie." }
+        ],
+        steps: [
+          "Stir panko with a pinch of salt and 2 tbsp olive oil (4 tbsp for 4 servings).",
+          "Place pork chops on the roasting rack in a Suvie pan, spread Dijon on top, and press panko evenly over the mustard. Load into the Top Zone.",
+          "Place oiled carrots in the second Suvie pan; load into the Bottom Zone. Warm cornbread on top of Suvie.",
+          "Run Suvie 3.0+ Roast settings (select 'From Frozen' = YES if frozen). Rest chops 4 min, toss carrots with BBQ sauce, and serve."
+        ]
+      },
+      {
+        id: "suvie-chicken-tikka-masala",
+        title: "Chicken Tikka Masala with Green Peas",
+        category: "Chicken",
+        cuisine: "Indian",
+        sourceUrl: "https://blog.suvie.com/meal-card-chicken-tikka-masala-with-green-peas",
+        isCustom: false,
+        prepMin: 5,
+        cookMin: { 2: 45, 4: 50 },
+        defaultServings: 4,
+        nutrition: { cal: 660, fat: 16, carbs: 70, protein: 54, sodium: 970 },
+        broilFinish: null,
+        accessories: ["2x Suvie Pans (13\"×7\")"],
+        topZone: { mode: "Roast", temp: 325, min2: 30, min4: 35, item: "Grilled diced chicken + tikka masala sauce", pan: "Suvie pan" },
+        bottomZone: { mode: "Roast", temp: 325, min2: 5, min4: 8, item: "White rice + green peas", pan: "Suvie pan (1 tbsp oil/butter per 2 serv)" },
+        ingredients: [
+          { name: "Grilled diced chicken (pre-cooked)", qty2: 10, qty4: 20, unit: "oz", aisle: "Meat & Seafood", price2: 4.50, diyTip: "Pairs seamlessly with jarred simmer sauce." },
+          { name: "Tikka masala simmer sauce", qty2: 1, qty4: 2, unit: "cup", aisle: "Pantry & Sauces", price2: 2.25, diyTip: "Patak's, Maya Kaimal, or Trader Joe's tikka sauce." },
+          { name: "Cooked white rice", qty2: 1.5, qty4: 3, unit: "cups", aisle: "Bakery & Grains", price2: 0.75, diyTip: "Basmati or jasmine rice." },
+          { name: "Frozen green peas", qty2: 6, qty4: 12, unit: "oz", aisle: "Frozen", price2: 0.65, diyTip: "Stir right into the rice." }
+        ],
+        steps: [
+          "Pour tikka masala sauce over grilled diced chicken in a Suvie pan; load into the Top Zone.",
+          "Combine white rice, green peas, olive oil or butter, salt, and pepper in the second Suvie pan; load into the Bottom Zone.",
+          "Run Roast settings (select 'From Frozen' = YES if frozen). Stir chicken & sauce and plate over rice & peas."
+        ]
+      },
+      {
+        id: "suvie-chicken-parmesan-lunch",
+        title: "Chicken Parmesan Lunch",
+        category: "Chicken",
+        cuisine: "Italian",
+        sourceUrl: "https://blog.suvie.com/meal-card-chicken-parmesan-lunch",
+        isCustom: false,
+        prepMin: 5,
+        cookMin: { 2: 30, 4: 30 },
+        defaultServings: 2,
+        nutrition: { cal: 460, fat: 20, carbs: 19, protein: 50, sodium: 1090 },
+        broilFinish: null,
+        accessories: ["1–2x Suvie Pans (13\"×7\")"],
+        topZone: { mode: "Roast", temp: 350, min2: 30, min4: 30, item: "Breaded chicken parm tray", pan: "Aluminum tray inside Suvie pan" },
+        bottomZone: { mode: "Roast", temp: 350, min2: 0, min4: 30, item: "2nd tray (for 4 serv only)", pan: "Suvie pan" },
+        ingredients: [
+          { name: "Breaded chicken cutlets", qty2: 2, qty4: 4, unit: "cutlets", aisle: "Frozen", price2: 4.50, diyTip: "Top with marinara and shredded parmesan." },
+          { name: "Marinara sauce", qty2: 0.5, qty4: 1, unit: "cup", aisle: "Pantry & Sauces", price2: 0.90, diyTip: "Coat cutlets before roasting." },
+          { name: "Shredded parmesan & mozzarella", qty2: 0.5, qty4: 1, unit: "cup", aisle: "Dairy & Eggs", price2: 1.25, diyTip: "Roast uncovered until bubbling hot." }
+        ],
+        steps: [
+          "Place breaded chicken cutlets topped with marinara and parmesan/mozzarella in a Suvie pan; load into the Top Zone.",
+          "For 4 servings, repeat in a second pan and load into the Bottom Zone.",
+          "Roast at 350°F for 30 minutes (select 'From Frozen' = YES if frozen) and plate."
+        ]
+      },
+      {
+        id: "box-lemon-pepper-chicken",
+        title: "Lemon Pepper Chicken",
+        category: "Chicken",
+        sourceUrl: "https://blog.suvie.com/meal-card-lemon-pepper-chicken",
+        isCustom: false,
+        hasCard: true,
+        boxLabel: "Jan Box (2× = 4 meals)",
+        prepMin: 5,
+        cookMin: { 2: 37, 4: 45 },
+        defaultServings: 4,
+        nutrition: { cal: 610, fat: 25, carbs: 52, protein: 44, sodium: 1170 },
+        broilFinish: null,
+        accessories: ["Roasting Rack", "2x Suvie Pans (13\"×7\")"],
+        topZone: {
+          mode: "Roast",
+          temp: 350,
+          min2: 22,
+          min4: 30,
+          item: "Chicken breasts + lemon pepper seasoning",
+          pan: "Roasting rack (handles up) in Suvie pan (Suvie 3.0+ times)"
+        },
+        bottomZone: {
+          mode: "Roast",
+          temp: 375,
+          min2: 15,
+          min4: 20,
+          item: "Roasted potatoes + green beans",
+          pan: "Suvie pan (olive oil, salt & pepper)"
+        },
+        ingredients: [
+          { name: "Boneless skinless chicken breasts", qty2: 2, qty4: 4, unit: "breasts", aisle: "Meat & Seafood", price2: 4.00, diyTip: "Buy family packs and portion flat to match original card scan." },
+          { name: "Lemon pepper seasoning", qty2: 1, qty4: 2, unit: "tbsp", aisle: "Pantry & Sauces", price2: 0.25, diyTip: "Standard McCormick or Kirkland lemon pepper." },
+          { name: "Lemon herb sauce", qty2: 0.25, qty4: 0.5, unit: "cup", aisle: "Pantry & Sauces", price2: 0.90, diyTip: "Warm butter, lemon juice, garlic & chopped parsley/dill." },
+          { name: "Roasted potatoes (cubed)", qty2: 10, qty4: 20, unit: "oz", aisle: "Produce", price2: 1.50, diyTip: "Frozen roasted potato cubes match frozen cook-card timing." },
+          { name: "Green beans (trimmed)", qty2: 8, qty4: 16, unit: "oz", aisle: "Produce", price2: 1.50, diyTip: "Fresh bagged or frozen whole green beans." }
+        ],
+        steps: [
+          "Place lemon herb sauce in a bowl of hot water to thaw (or keep chilled if scheduling).",
+          "Place chicken breasts on a Suvie roasting rack (handles facing up) inside a Suvie pan. Coat with lemon pepper seasoning and load into the Top Zone.",
+          "Open roasted potatoes and green beans into the second Suvie pan, drizzle with olive oil, salt, and pepper, and load into the Bottom Zone.",
+          "Scan your physical Lemon Pepper Chicken card on the Tap Zone (or use Suvie 3.0+ manual settings above; select 'From Frozen' = YES if frozen).",
+          "Rest chicken 4 minutes, slice, plate over potatoes and green beans, and drizzle warm lemon herb sauce."
+        ]
+      },
+      {
+        id: "box-cajun-chicken-bowl",
+        title: "Cajun Chicken Bowl",
+        category: "Chicken",
+        sourceUrl: "https://app.suvie.com/checkout/meal-plan/",
+        isCustom: false,
+        hasCard: true,
+        cardPending: true,
+        boxLabel: "Jan Box (1× = 2 meals)",
+        prepMin: 5,
+        cookMin: { 2: 40, 4: 48 },
+        defaultServings: 2,
+        nutrition: { cal: 660, fat: 25, carbs: 48, protein: 59, sodium: 1100 },
+        broilFinish: null,
+        accessories: ["Roasting Rack", "2x Suvie Pans (13\"×7\")"],
+        topZone: {
+          mode: "Roast",
+          temp: 350,
+          min2: 0,
+          min4: 0,
+          item: "Cajun-seasoned chicken breast (scan physical card)",
+          pan: "Suvie pan or roasting rack — check card"
+        },
+        bottomZone: {
+          mode: "Roast",
+          temp: 350,
+          min2: 0,
+          min4: 0,
+          item: "Cheesy potatoes + Cajun veggies (scan physical card)",
+          pan: "Suvie pan — check card"
+        },
+        ingredients: [
+          { name: "Boneless skinless chicken breasts", qty2: 2, qty4: 4, unit: "breasts", aisle: "Meat & Seafood", price2: 4.00, diyTip: "Coat in Cajun seasoning before loading." },
+          { name: "Cajun seasoning blend", qty2: 1, qty4: 2, unit: "tbsp", aisle: "Pantry & Sauces", price2: 0.25, diyTip: "Slap Ya Mama or Tony Chachere's." },
+          { name: "Cheesy potatoes (diced/gratin)", qty2: 10, qty4: 20, unit: "oz", aisle: "Produce", price2: 2.00, diyTip: "Matches Suvie's Cajun Chicken Bowl with Cheesy Potatoes." },
+          { name: "Peppers, onions & corn blend", qty2: 8, qty4: 16, unit: "oz", aisle: "Frozen", price2: 1.50, diyTip: "Swap with fresh diced bell pepper and onion if preferred." }
+        ],
+        steps: [
+          "Exact dial times for Cajun Chicken Bowl aren't posted on blog.suvie.com — tap your original physical meal card on the Suvie Tap Zone for automatic dual-zone timing.",
+          "Prep store-bought chicken with Cajun seasoning in the Top Zone and cheesy potatoes/veggies in the Bottom Zone to match your card layout.",
+          "Tip: Once you scan the card, click 'Edit / Duplicate' in this viewer to save the exact times and temps permanently."
+        ]
+      },
+      {
+        id: "box-classic-steak",
+        title: "Classic Steak",
+        category: "Beef",
+        sourceUrl: "https://blog.suvie.com/meal-card-classic-steak-with-potato-au-gratin-green-beans",
+        isCustom: false,
+        hasCard: true,
+        boxLabel: "Jan Box (1× = 2 meals)",
+        prepMin: 5,
+        cookMin: { 2: 44, 4: 55 },
+        defaultServings: 2,
+        nutrition: { cal: 600, fat: 33, carbs: 24, protein: 48, sodium: 550 },
+        broilFinish: { minutes: 2, note: "Flip steak over, return to Suvie and confirm 2 min broil time (3 min for well-done). Leave green beans & gratins in to stay warm." },
+        accessories: ["2x Suvie Pans (13\"×7\")"],
+        topZone: {
+          mode: "Roast",
+          temp: 325,
+          min2: 21,
+          min4: 26,
+          item: "Tri-tip steak",
+          pan: "Suvie pan"
+        },
+        bottomZone: {
+          mode: "Roast",
+          temp: 375,
+          min2: 15,
+          min4: 20,
+          item: "Green beans + potato au gratins nestled inside",
+          pan: "Suvie pan (olive oil, salt & pepper)"
+        },
+        ingredients: [
+          { name: "Tri-tip steak", qty2: 12, qty4: 24, unit: "oz", aisle: "Meat & Seafood", price2: 9.50, diyTip: "Trim fat cap and season with kosher salt & black pepper." },
+          { name: "Potato au gratin stacks", qty2: 2, qty4: 4, unit: "stacks", aisle: "Frozen", price2: 3.00, diyTip: "Trader Joe's frozen potato gratin stacks are a near-exact match." },
+          { name: "Green beans (trimmed)", qty2: 8, qty4: 16, unit: "oz", aisle: "Produce", price2: 1.50, diyTip: "Nestle au gratins down so they touch the bottom of the pan." }
+        ],
+        steps: [
+          "Place tri-tip steak in a Suvie pan and load into the Top Zone.",
+          "Toss green beans with olive oil, salt, and pepper in the second Suvie pan. Nestle potato au gratins into the green beans so they touch the pan bottom. Load into the Bottom Zone.",
+          "Scan your physical Classic Steak card on the Tap Zone (or use manual settings above; select 'From Frozen' = YES if frozen).",
+          "Flip steak and confirm 2 min Broil (3 min well-done). Rest steak 4 minutes, slice against the grain, and plate."
+        ]
+      },
+      {
+        id: "box-alfredo-gnocchi",
+        title: "Grilled Chicken Alfredo Gnocchi",
+        category: "Chicken",
+        sourceUrl: "https://blog.suvie.com/meal-card-grilled-chicken-alfredo-gnocchi",
+        isCustom: false,
+        hasCard: true,
+        boxLabel: "Jan Box (1× = 2 meals)",
+        prepMin: 5,
+        cookMin: { 2: 30, 4: 40 },
+        defaultServings: 2,
+        nutrition: { cal: 950, fat: 44, carbs: 62, protein: 63, sodium: 1820 },
+        broilFinish: null,
+        accessories: ["2x Suvie Pans (13\"×7\")"],
+        topZone: {
+          mode: "Roast",
+          temp: 315,
+          min2: 15,
+          min4: 25,
+          item: "Potato gnocchi + grilled chicken + alfredo sauce",
+          pan: "Suvie pan (gnocchi fully covered in sauce)"
+        },
+        bottomZone: {
+          mode: "Roast",
+          temp: 350,
+          min2: 10,
+          min4: 15,
+          item: "Green beans",
+          pan: "Suvie pan (olive oil, salt & pepper)"
+        },
+        ingredients: [
+          { name: "Grilled diced chicken (pre-cooked)", qty2: 10, qty4: 20, unit: "oz", aisle: "Meat & Seafood", price2: 4.50, diyTip: "Use leftover grilled chicken or refrigerated grilled strips." },
+          { name: "Potato gnocchi", qty2: 12, qty4: 24, unit: "oz", aisle: "Bakery & Grains", price2: 2.25, diyTip: "Shelf-stable or frozen potato gnocchi." },
+          { name: "Alfredo sauce", qty2: 0.75, qty4: 1.5, unit: "cup", aisle: "Pantry & Sauces", price2: 2.00, diyTip: "Jarred Rao's or homemade cream/parmesan alfredo." },
+          { name: "Green beans (trimmed)", qty2: 8, qty4: 16, unit: "oz", aisle: "Produce", price2: 1.50, diyTip: "Toss generously with olive oil, salt, and pepper." },
+          { name: "Shredded parmesan cheese", qty2: 0.25, qty4: 0.5, unit: "cup", aisle: "Dairy & Eggs", price2: 0.75, diyTip: "Sprinkle over plated bowls." }
+        ],
+        steps: [
+          "Thaw alfredo sauce in a bowl of hot water if frozen.",
+          "Add gnocchi to a Suvie pan, top with grilled diced chicken, and pour alfredo sauce over so gnocchi is completely covered. Load into the Top Zone.",
+          "Add green beans to the second Suvie pan with olive oil, salt, and pepper. Load into the Bottom Zone.",
+          "Scan your physical card on the Tap Zone (or use settings above; select 'From Frozen' = YES if frozen). Stir gnocchi, chicken, and sauce together, plate with green beans, and top with parmesan."
+        ]
+      },
+      {
+        id: "box-pesto-chicken",
+        title: "Pesto Chicken",
+        category: "Chicken",
+        sourceUrl: "https://blog.suvie.com/pesto-chicken-with-potato-au-gratin",
+        isCustom: false,
+        hasCard: true,
+        boxLabel: "Jan 27 Box (1× = 2 meals)",
+        prepMin: 5,
+        cookMin: { 2: 30, 4: 40 },
+        defaultServings: 2,
+        nutrition: { cal: 530, fat: 27, carbs: 22, protein: 47, sodium: 830 },
+        broilFinish: null,
+        accessories: ["Roasting Rack", "2x Suvie Pans (13\"×7\")"],
+        topZone: {
+          mode: "Roast",
+          temp: 350,
+          min2: 22,
+          min4: 30,
+          item: "Chicken breasts coated in pesto",
+          pan: "Roasting rack in Suvie pan (Suvie 3.0+ times)"
+        },
+        bottomZone: {
+          mode: "Roast",
+          temp: 350,
+          min2: 15,
+          min4: 20,
+          item: "Potato au gratins + green beans",
+          pan: "Suvie pan (scatter beans around gratins)"
+        },
+        ingredients: [
+          { name: "Boneless skinless chicken breasts", qty2: 12, qty4: 24, unit: "oz", aisle: "Meat & Seafood", price2: 4.00, diyTip: "Spread pesto evenly on top (or reserve a spoonful to add after cooking)." },
+          { name: "Basil pesto", qty2: 4, qty4: 8, unit: "oz", aisle: "Pantry & Sauces", price2: 2.00, diyTip: "Jarred refrigerated basil pesto." },
+          { name: "Potato au gratin stacks", qty2: 2, qty4: 4, unit: "stacks", aisle: "Frozen", price2: 3.00, diyTip: "Frozen gratin stacks fit neatly in Suvie 13\"×7\" pan." },
+          { name: "Green beans (trimmed)", qty2: 8, qty4: 16, unit: "oz", aisle: "Produce", price2: 1.50, diyTip: "Scatter green beans around the potato au gratins." }
+        ],
+        steps: [
+          "Set the Suvie roasting rack inside a Suvie pan, arrange chicken breasts on top, and coat each evenly with pesto. Load into the Top Zone.",
+          "Place potato au gratins in the second Suvie pan and scatter green beans around them. Load into the Bottom Zone.",
+          "Scan your physical Pesto Chicken card on the Tap Zone (or use Suvie 3.0+ manual settings above; select 'From Frozen' = YES if frozen).",
+          "Divide chicken, potato au gratins, and green beans between plates and serve."
+        ]
+      },
+      {
+        id: "box-four-cheese-ravioli",
+        title: "Four Cheese Ravioli",
+        category: "Pasta",
+        sourceUrl: "https://blog.suvie.com/meal-card-four-cheese-ravioli-3",
+        isCustom: false,
+        hasCard: true,
+        boxLabel: "Jan 27 Box (1× = 2 meals)",
+        prepMin: 5,
+        cookMin: { 2: 35, 4: 45 },
+        defaultServings: 2,
+        nutrition: { cal: 660, fat: 23, carbs: 76, protein: 30, sodium: 1370 },
+        broilFinish: null,
+        accessories: ["2x Suvie Pans (13\"×7\")"],
+        topZone: {
+          mode: "Roast",
+          temp: 315,
+          min2: 20,
+          min4: 30,
+          item: "Four cheese ravioli + marinara sauce",
+          pan: "Suvie pan"
+        },
+        bottomZone: {
+          mode: "Roast",
+          temp: 350,
+          min2: 15,
+          min4: 20,
+          item: "Broccoli florets",
+          pan: "Suvie pan (olive oil, salt & pepper)"
+        },
+        ingredients: [
+          { name: "Four cheese ravioli", qty2: 9, qty4: 18, unit: "oz", aisle: "Dairy & Eggs", price2: 3.50, diyTip: "Frozen cheese ravioli or fresh homemade 00-flour ravioli." },
+          { name: "Marinara sauce", qty2: 1, qty4: 2, unit: "cup", aisle: "Pantry & Sauces", price2: 1.50, diyTip: "Store-bought jarred marinara or Sunday gravy." },
+          { name: "Broccoli florets", qty2: 8, qty4: 16, unit: "oz", aisle: "Produce", price2: 1.50, diyTip: "Toss with olive oil, salt, and pepper." },
+          { name: "Shredded parmesan cheese", qty2: 0.25, qty4: 0.5, unit: "cup", aisle: "Dairy & Eggs", price2: 0.75, diyTip: "Top plated ravioli just before serving." }
+        ],
+        steps: [
+          "Thaw marinara sauce in warm water if frozen.",
+          "Add four cheese ravioli to a Suvie pan and pour marinara sauce over top. Load into the Top Zone.",
+          "Add broccoli florets to the second Suvie pan, drizzle with olive oil, salt, and pepper, and load into the Bottom Zone.",
+          "Scan your physical Four Cheese Ravioli card on the Tap Zone (or use settings above; select 'From Frozen' = YES if frozen). Plate and top with parmesan."
+        ]
+      },
+      {
+        id: "box-alfredo-chicken-meatballs",
+        title: "Alfredo Chicken Meatballs",
+        category: "Chicken",
+        sourceUrl: "https://app.suvie.com/checkout/meal-plan/",
+        isCustom: false,
+        hasCard: true,
+        cardPending: true,
+        boxLabel: "Jan 27 Box (1× = 2 meals)",
+        prepMin: 5,
+        cookMin: { 2: 35, 4: 45 },
+        defaultServings: 2,
+        nutrition: null,
+        broilFinish: null,
+        accessories: ["2x Suvie Pans (13\"×7\")"],
+        topZone: {
+          mode: "Roast",
+          temp: 315,
+          min2: 0,
+          min4: 0,
+          item: "Chicken meatballs + cavatappi + alfredo (scan physical card)",
+          pan: "Suvie pan — check card"
+        },
+        bottomZone: {
+          mode: "Roast",
+          temp: 350,
+          min2: 0,
+          min4: 0,
+          item: "Broccoli florets (scan physical card)",
+          pan: "Suvie pan — check card"
+        },
+        ingredients: [
+          { name: "Pre-cooked chicken meatballs", qty2: 8, qty4: 16, unit: "oz", aisle: "Meat & Seafood", price2: 4.50, diyTip: "Italian-style chicken meatballs from freezer/deli case." },
+          { name: "Cooked cavatappi pasta", qty2: 8, qty4: 16, unit: "oz", aisle: "Bakery & Grains", price2: 1.50, diyTip: "Pairs with Suvie's Alfredo Chicken Meatballs with Cavatappi." },
+          { name: "Alfredo sauce", qty2: 0.75, qty4: 1.5, unit: "cup", aisle: "Pantry & Sauces", price2: 2.00, diyTip: "Coat pasta and meatballs evenly before cooking." },
+          { name: "Broccoli florets", qty2: 8, qty4: 16, unit: "oz", aisle: "Produce", price2: 1.50, diyTip: "Toss with olive oil, salt, and pepper." }
+        ],
+        steps: [
+          "Exact dial times for Alfredo Chicken Meatballs aren't posted on blog.suvie.com — scan the original physical meal card on the Suvie Tap Zone for automatic timing.",
+          "Load store-bought cavatappi, chicken meatballs, and alfredo sauce in the Top Zone and seasoned broccoli in the Bottom Zone.",
+          "Tip: Once you scan the card, click 'Edit / Duplicate' in this viewer to save the exact times and temps permanently."
+        ]
+      },
+      {
+        id: "box-carolines-horseradish-chicken",
+        title: "Caroline's Zippy Horseradish Chicken",
+        category: "Chicken",
+        sourceUrl: "https://blog.suvie.com/meal-card-carolines-zippy-horseradish-chicken",
+        isCustom: false,
+        hasCard: true,
+        boxLabel: "Jan 27 Box (1× = 2 meals)",
+        prepMin: 5,
+        cookMin: { 2: 30, 4: 35 },
+        defaultServings: 2,
+        nutrition: { cal: 730, fat: 30, carbs: 58, protein: 54, sodium: 1010 },
+        broilFinish: null,
+        accessories: ["2x Suvie Pans (13\"×7\")"],
+        topZone: {
+          mode: "Roast",
+          temp: 325,
+          min2: 15,
+          min4: 20,
+          item: "Grilled diced chicken",
+          pan: "Suvie pan (olive oil, salt & pepper)"
+        },
+        bottomZone: {
+          mode: "Roast",
+          temp: 325,
+          min2: 15,
+          min4: 20,
+          item: "Roasted potatoes + green peas",
+          pan: "Suvie pan (1 tbsp oil per 2 serv, salt & pepper)"
+        },
+        ingredients: [
+          { name: "Grilled diced chicken (pre-cooked)", qty2: 10, qty4: 20, unit: "oz", aisle: "Meat & Seafood", price2: 4.50, diyTip: "Leftover grilled chicken or store-bought diced chicken." },
+          { name: "Creamy horseradish sauce", qty2: 3, qty4: 6, unit: "tbsp", aisle: "Pantry & Sauces", price2: 1.25, diyTip: "Store-bought horseradish sauce (like Beaver or Boar's Head)." },
+          { name: "Roasted potatoes (cubed)", qty2: 10, qty4: 20, unit: "oz", aisle: "Produce", price2: 1.50, diyTip: "Frozen roasted potato cubes match card timing." },
+          { name: "Frozen green peas", qty2: 6, qty4: 12, unit: "oz", aisle: "Frozen", price2: 0.65, diyTip: "Toss together with potatoes and olive oil." },
+          { name: "Garlic herb butter", qty2: 2, qty4: 4, unit: "tbsp", aisle: "Dairy & Eggs", price2: 0.75, diyTip: "Softened butter + minced garlic + parsley/thyme." }
+        ],
+        steps: [
+          "Keep horseradish sauce chilled if scheduling ahead (or thaw in warm water if cooking now).",
+          "Add grilled diced chicken to a Suvie pan, season with olive oil, salt, and pepper, and load into the Top Zone.",
+          "Combine potatoes and green peas in the second Suvie pan with 1 tbsp olive oil (2 tbsp for 4 servings), salt, and pepper. Load into the Bottom Zone.",
+          "Scan your physical card on the Tap Zone (or use settings above; select 'From Frozen' = YES if frozen).",
+          "Drain any water from the chicken pan, toss potatoes and peas with garlic herb butter, plate, and drizzle horseradish sauce over chicken."
+        ]
+      },
+      {
+        id: "steak-chimichurri",
+        title: "Grilled Steak & Chimichurri Sauce",
+        category: "Beef",
+        sourceUrl: "https://blog.suvie.com/meal-card-grilled-steak-and-chimichurri-sauce",
+        isCustom: false,
+        prepMin: 5,
+        cookMin: { 2: 44, 4: 54 },
+        defaultServings: 4,
+        estCostPer2: 14.00,
+        nutrition: { cal: 910, fat: 55, carbs: 52, protein: 49, sodium: 1050 },
+        broilFinish: { minutes: 2, note: "Flip steak over & broil 2 min (3 min for well-done). Keep veggies in Bottom Zone to stay warm." },
+        accessories: ["2x Suvie Pans (13\"×7\")"],
+        topZone: {
+          mode: "Roast",
+          temp: 325,
+          min2: 21,
+          min4: 26,
+          item: "Tri-tip steak",
+          pan: "Suvie pan"
+        },
+        bottomZone: {
+          mode: "Roast",
+          temp: 375,
+          min2: 15,
+          min4: 20,
+          item: "Cubed potatoes, peppers & onions",
+          pan: "Suvie pan (olive oil, salt & pepper)"
+        },
+        ingredients: [
+          { name: "Tri-tip steak (trimmed)", qty2: 12, qty4: 24, unit: "oz", aisle: "Meat & Seafood", price2: 9.50, diyTip: "Or swap sirloin flap/skirr steak when on sale." },
+          { name: "Chimichurri sauce", qty2: 3, qty4: 6, unit: "tbsp", aisle: "Pantry & Sauces", price2: 1.50, diyTip: "Jarred chimichurri or quick parsley, garlic, red wine vinegar & olive oil." },
+          { name: "Yukon or red potatoes (diced)", qty2: 10, qty4: 20, unit: "oz", aisle: "Produce", price2: 1.50, diyTip: "Par-roast or use frozen roasted potato cubes to match card timing." },
+          { name: "Bell peppers & onions (sliced)", qty2: 8, qty4: 16, unit: "oz", aisle: "Produce", price2: 1.50, diyTip: "Fresh sliced or bagged frozen fajita blend." }
+        ],
+        steps: [
+          "Place tri-tip steak in a Suvie pan (season lightly with salt and pepper) and load into the Top Zone.",
+          "Add potatoes, peppers, and onions to the second Suvie pan. Drizzle generously with olive oil, salt, and pepper, then load into the Bottom Zone.",
+          "Keep chimichurri sauce in the fridge if scheduling ahead (or thaw in warm water if frozen).",
+          "Input dual-zone Roast settings and Cook Now or Schedule. After cooking, flip steak and confirm 2 min Broil (3 min well-done). Rest 4 minutes, slice, and spoon chimichurri on top."
+        ]
+      },
+      {
+        id: "bbq-chicken-bowl",
+        title: "BBQ Chicken Bowl",
+        category: "Chicken",
+        sourceUrl: "https://blog.suvie.com/meal-card-bbq-chicken-bowl",
+        isCustom: false,
+        prepMin: 5,
+        cookMin: { 2: 42, 4: 52 },
+        defaultServings: 4,
+        estCostPer2: 7.50,
+        nutrition: { cal: 550, fat: 6, carbs: 83, protein: 44, sodium: 1130 },
+        broilFinish: null,
+        accessories: ["Roasting Rack", "2x Suvie Pans (13\"×7\")"],
+        topZone: {
+          mode: "Roast",
+          temp: 350,
+          min2: 27,
+          min4: 37,
+          item: "Chicken breasts + BBQ seasoning",
+          pan: "Roasting rack (handles up) inside Suvie pan"
+        },
+        bottomZone: {
+          mode: "Roast",
+          temp: 325,
+          min2: 15,
+          min4: 25,
+          item: "Roasted sweet potatoes + grilled corn",
+          pan: "Suvie pan (olive oil, salt & pepper)"
+        },
+        ingredients: [
+          { name: "Boneless skinless chicken breasts", qty2: 2, qty4: 4, unit: "breasts", aisle: "Meat & Seafood", price2: 4.00, diyTip: "Buy family packs (~$2.99–$3.99/lb) and portion into 2s." },
+          { name: "BBQ dry rub seasoning", qty2: 1, qty4: 2, unit: "tbsp", aisle: "Pantry & Sauces", price2: 0.30, diyTip: "Paprika, brown sugar, garlic powder, onion powder & chili powder." },
+          { name: "BBQ sauce", qty2: 0.25, qty4: 0.5, unit: "cup", aisle: "Pantry & Sauces", price2: 0.70, diyTip: "Warm separately and drizzle after slicing." },
+          { name: "Sweet potatoes (diced)", qty2: 10, qty4: 20, unit: "oz", aisle: "Produce", price2: 1.50, diyTip: "Fresh cubed or frozen roasted sweet potato bag." },
+          { name: "Fire-roasted corn kernels", qty2: 1, qty4: 2, unit: "cup", aisle: "Frozen", price2: 1.00, diyTip: "Trader Joe's or store-brand frozen roasted corn." }
+        ],
+        steps: [
+          "Place chicken breasts on the Suvie roasting rack (handles up) inside a Suvie pan. Coat evenly with BBQ seasoning and load into the Top Zone.",
+          "Combine diced sweet potatoes and fire-roasted corn in the second Suvie pan with olive oil, salt, and pepper. Load into the Bottom Zone.",
+          "Enter Roast settings and select Cook Now or Schedule (toggle 'From Frozen' if using frozen veggies/chicken).",
+          "Rest chicken 4 minutes before slicing (verify 165°F internal temp). Serve over sweet potatoes & corn and drizzle with BBQ sauce."
+        ]
+      },
+      {
+        id: "ribeye-steak-sandwiches",
+        title: "Ribeye Steak Sandwiches",
+        category: "Beef",
+        sourceUrl: "https://blog.suvie.com/meal-card-ribeye-steak-sandwiches",
+        isCustom: false,
+        prepMin: 5,
+        cookMin: { 2: 34, 4: 34 },
+        defaultServings: 4,
+        estCostPer2: 15.00,
+        nutrition: { cal: 920, fat: 44, carbs: 59, protein: 65, sodium: 1530 },
+        broilFinish: { minutes: 4, note: "Drain water from Bottom Zone pan, wipe dry, add split hoagie rolls & broil 4 min alongside broccoli." },
+        accessories: ["2x Suvie Pans (13\"×7\")", "Vacuum Bag"],
+        topZone: {
+          mode: "Reheat",
+          temp: 250,
+          min2: 30,
+          min4: 30,
+          item: "Broccoli florets",
+          pan: "Suvie pan (1 tbsp olive oil, salt & pepper per 2)"
+        },
+        bottomZone: {
+          mode: "Sous Vide",
+          temp: 130,
+          min2: 30,
+          min4: 30,
+          item: "Sealed ribeye / prime rib steak",
+          pan: "Suvie pan completely filled with water"
+        },
+        ingredients: [
+          { name: "Ribeye or prime rib steak (pre-sliced/thin)", qty2: 12, qty4: 24, unit: "oz", aisle: "Meat & Seafood", price2: 10.50, diyTip: "Vacuum-seal steak w/ salt, pepper & garlic before submerging." },
+          { name: "Hoagie rolls", qty2: 2, qty4: 4, unit: "rolls", aisle: "Bakery & Grains", price2: 1.50, diyTip: "Hold on counter/top of Suvie while main cook runs." },
+          { name: "Broccoli florets", qty2: 8, qty4: 16, unit: "oz", aisle: "Produce", price2: 1.50, diyTip: "Fresh florets or bagged frozen broccoli." },
+          { name: "Creamy horseradish sauce", qty2: 2, qty4: 4, unit: "tbsp", aisle: "Pantry & Sauces", price2: 1.50, diyTip: "Store-bought horseradish sauce or mix mayo + prepared horseradish." }
+        ],
+        steps: [
+          "Seal seasoned steak in a vacuum bag (no air pockets). Place in a Suvie pan, fill completely with cold water to submerge (fill water reservoir too!), and load into the Bottom Zone.",
+          "Toss broccoli florets with olive oil, salt, and pepper in the second Suvie pan. Load into the Top Zone. Keep hoagie rolls on top of Suvie or counter.",
+          "Set Bottom Zone to Sous Vide 130°F for 30 min and Top Zone to Reheat 250°F for 30 min (Cook Now or Schedule with Cool-to-Cook).",
+          "Pour off water and wipe the Bottom Zone pan dry. Add split hoagie rolls and confirm 4 min Broil for rolls and broccoli. Thinly slice steak, reserve bag juices, assemble sandwiches with horseradish cream."
+        ]
+      },
+      {
+        id: "bbq-chicken-cornbread",
+        title: "Grilled BBQ Chicken with Buttery Cornbread",
+        category: "Chicken",
+        sourceUrl: "https://blog.suvie.com/meal-card-grilled-bbq-chicken-with-buttery-cornbread",
+        isCustom: false,
+        prepMin: 5,
+        cookMin: { 2: 35, 4: 40 },
+        defaultServings: 4,
+        estCostPer2: 8.50,
+        nutrition: { cal: 680, fat: 13, carbs: 91, protein: 49, sodium: 970 },
+        broilFinish: null,
+        accessories: ["2x Suvie Pans (13\"×7\")"],
+        topZone: {
+          mode: "Roast",
+          temp: 300,
+          min2: 15,
+          min4: 25,
+          item: "Diced chicken + half of BBQ sauce",
+          pan: "Suvie pan"
+        },
+        bottomZone: {
+          mode: "Roast",
+          temp: 350,
+          min2: 15,
+          min4: 25,
+          item: "Roasted sweet potatoes",
+          pan: "Suvie pan (olive oil, salt & pepper)"
+        },
+        ingredients: [
+          { name: "Grilled/pre-cooked diced chicken", qty2: 10, qty4: 20, unit: "oz", aisle: "Meat & Seafood", price2: 4.50, diyTip: "Great for leftover grilled chicken or rotisserie breast meat." },
+          { name: "Sweet potatoes (roasted cubes)", qty2: 10, qty4: 20, unit: "oz", aisle: "Produce", price2: 1.50, diyTip: "Frozen roasted sweet potatoes work straight from freezer." },
+          { name: "BBQ sauce", qty2: 0.33, qty4: 0.66, unit: "cup", aisle: "Pantry & Sauces", price2: 0.75, diyTip: "Use half in the pan and half to drizzle when serving." },
+          { name: "Cornbread squares", qty2: 2, qty4: 4, unit: "squares", aisle: "Bakery & Grains", price2: 1.25, diyTip: "Store-bought bakery cornbread or homemade Jiffy batch." },
+          { name: "Crispy fried onions", qty2: 0.25, qty4: 0.5, unit: "cup", aisle: "Pantry & Sauces", price2: 0.50, diyTip: "French's crispy fried onions." }
+        ],
+        steps: [
+          "Place diced chicken in a Suvie pan with half the BBQ sauce. Load into the Top Zone.",
+          "Place sweet potatoes in the second Suvie pan, drizzle with olive oil, salt, and pepper, and load into the Bottom Zone.",
+          "Warm cornbread on top of Suvie or on the counter. Run dual-zone Roast (select 'From Frozen' if applicable).",
+          "Stir chicken and sauce together, plate with sweet potatoes and cornbread, drizzle remaining BBQ sauce, and top with crispy fried onions."
+        ]
+      },
+      {
+        id: "bbq-steak-bites",
+        title: "BBQ Grilled Steak Bites",
+        category: "Beef",
+        sourceUrl: "https://blog.suvie.com/meal-card-bbq-grilled-steak-bites",
+        isCustom: false,
+        prepMin: 5,
+        cookMin: { 2: 30, 4: 35 },
+        defaultServings: 4,
+        estCostPer2: 12.00,
+        nutrition: { cal: 830, fat: 20, carbs: 114, protein: 44, sodium: 1090 },
+        broilFinish: null,
+        accessories: ["2x Suvie Pans (13\"×7\")"],
+        topZone: {
+          mode: "Roast",
+          temp: 300,
+          min2: 12,
+          min4: 15,
+          item: "Steak bites + half of BBQ sauce",
+          pan: "Suvie pan"
+        },
+        bottomZone: {
+          mode: "Roast",
+          temp: 325,
+          min2: 15,
+          min4: 20,
+          item: "White rice + SW vegetable blend",
+          pan: "Suvie pan (olive oil, salt & pepper)"
+        },
+        ingredients: [
+          { name: "Grilled steak bites (sirloin cubes)", qty2: 10, qty4: 20, unit: "oz", aisle: "Meat & Seafood", price2: 8.50, diyTip: "Sear raw sirloin tips quickly on Sunday prep to match recipe card timing." },
+          { name: "Cooked white rice", qty2: 1.5, qty4: 3, unit: "cups", aisle: "Bakery & Grains", price2: 0.75, diyTip: "Leftover jasmine rice or microwave pouch." },
+          { name: "Southwest vegetable blend (corn, beans, peppers)", qty2: 8, qty4: 16, unit: "oz", aisle: "Frozen", price2: 1.50, diyTip: "Store-brand frozen SW veg mix." },
+          { name: "BBQ sauce", qty2: 0.33, qty4: 0.66, unit: "cup", aisle: "Pantry & Sauces", price2: 0.75, diyTip: "Reserve half for drizzling after cooking." },
+          { name: "Crispy fried onions", qty2: 0.25, qty4: 0.5, unit: "cup", aisle: "Pantry & Sauces", price2: 0.50, diyTip: "Top just before serving for crunch." }
+        ],
+        steps: [
+          "Add steak bites to a Suvie pan and pour half of the BBQ sauce over them. Load into the Top Zone.",
+          "Combine white rice and Southwest vegetable blend in the second Suvie pan with olive oil, salt, and pepper. Load into the Bottom Zone.",
+          "Enter Roast settings and Cook Now or Schedule (toggle 'From Frozen' if frozen).",
+          "Plate rice and vegetables with steak bites, drizzle extra BBQ sauce, and top with crispy fried onions."
+        ]
+      },
+      {
+        id: "pulled-pork-sandwich",
+        title: "Pulled Pork Sandwich",
+        category: "Pork",
+        sourceUrl: "https://blog.suvie.com/meal-card-pulled-pork-sandwich",
+        isCustom: false,
+        prepMin: 5,
+        cookMin: { 2: 32, 4: 45 },
+        defaultServings: 4,
+        estCostPer2: 7.50,
+        nutrition: null,
+        broilFinish: null,
+        accessories: ["2x Suvie Pans (13\"×7\")"],
+        topZone: {
+          mode: "Roast",
+          temp: 350,
+          min2: 25,
+          min4: 35,
+          item: "Shredded pork + BBQ sauce",
+          pan: "Suvie pan"
+        },
+        bottomZone: {
+          mode: "Roast",
+          temp: 325,
+          min2: 7,
+          min4: 10,
+          item: "Green peas",
+          pan: "Suvie pan (1 tbsp olive oil, salt & pepper per 2)"
+        },
+        ingredients: [
+          { name: "Shredded pulled pork", qty2: 12, qty4: 24, unit: "oz", aisle: "Meat & Seafood", price2: 4.50, diyTip: "Use leftover smoked pork shoulder or store-bought tub." },
+          { name: "BBQ sauce", qty2: 0.33, qty4: 0.66, unit: "cup", aisle: "Pantry & Sauces", price2: 0.75, diyTip: "Coat pork evenly so it stays juicy." },
+          { name: "Brioche buns", qty2: 2, qty4: 4, unit: "buns", aisle: "Bakery & Grains", price2: 1.25, diyTip: "Warm on top of Suvie during cook." },
+          { name: "Frozen green peas", qty2: 8, qty4: 16, unit: "oz", aisle: "Frozen", price2: 0.65, diyTip: "Toss with olive oil, salt, and pepper." },
+          { name: "Dill pickle chips", qty2: 0.25, qty4: 0.5, unit: "cup", aisle: "Pantry & Sauces", price2: 0.35, diyTip: "Top sandwiches before serving." }
+        ],
+        steps: [
+          "Place shredded pork in a Suvie pan, pour BBQ sauce over top, and load into the Top Zone.",
+          "Open green peas into the second Suvie pan, toss with olive oil (1 tbsp per 2 servings), salt, and pepper. Load into the Bottom Zone.",
+          "Set brioche buns on the counter (or atop Suvie to gently warm). Select Cook Now or Schedule.",
+          "Shred pork with two forks, pile onto brioche buns with dill pickle chips, and serve alongside seasoned peas."
+        ]
+      },
+      {
+        id: "bacon-cheddar-egg-bites",
+        title: "Bacon & Cheddar Egg Bites (4-Cup Tray)",
+        category: "Breakfast",
+        sourceUrl: "https://blog.suvie.com/bacon-cheddar-egg-bites",
+        isCustom: false,
+        prepMin: 10,
+        cookMin: { 2: 120, 4: 120 },
+        defaultServings: 4,
+        estCostPer2: 2.25,
+        nutrition: { cal: 140, fat: 8, carbs: 1, protein: 12, sodium: 480 },
+        broilFinish: null,
+        accessories: ["4-Cup Silicone Egg Tray", "Suvie Pan (13\"×7\")"],
+        topZone: {
+          mode: "None",
+          temp: 0,
+          min2: 0,
+          min4: 0,
+          item: "Empty (or add 2nd egg tray for 8 bites)",
+          pan: "—"
+        },
+        bottomZone: {
+          mode: "Sous Vide",
+          temp: 175,
+          min2: 120,
+          min4: 120,
+          item: "Blended egg mixture + crispy bacon",
+          pan: "Silicone egg tray inside water-filled Suvie pan"
+        },
+        ingredients: [
+          { name: "Large eggs", qty2: 3, qty4: 3, unit: "eggs", aisle: "Dairy & Eggs", price2: 0.75, diyTip: "Note: 1 batch makes 4 egg bites (per 4-cup silicone tray)." },
+          { name: "Full-fat cottage cheese", qty2: 0.33, qty4: 0.33, unit: "cup", aisle: "Dairy & Eggs", price2: 0.40, diyTip: "Gives the dense, velvety Starbucks-style texture." },
+          { name: "Shredded cheddar cheese", qty2: 0.33, qty4: 0.33, unit: "cup", aisle: "Dairy & Eggs", price2: 0.40, diyTip: "Blend right in with eggs and cottage cheese." },
+          { name: "Thick-cut bacon (cooked & crumbled)", qty2: 4, qty4: 4, unit: "slices", aisle: "Meat & Seafood", price2: 0.70, diyTip: "Pre-cook crispy bacon ahead; divide across the 4 cups." }
+        ],
+        steps: [
+          "Cook chopped thick-cut bacon until crisp (~6 min) and drain on paper towels.",
+          "Blend 3 large eggs, ⅓ cup full-fat cottage cheese, ⅓ cup shredded cheddar, and ¼ tsp black pepper on high for 1 minute.",
+          "Spray your 4-cup silicone egg tray with cooking spray and set it inside a Suvie pan. Divide bacon among the 4 cups, pour egg mixture over top, and tap to release air bubbles.",
+          "Fill the Suvie pan with cold water around the silicone tray (add ice cubes if scheduling overnight so Suvie hits holding temp quickly!) and fill the water reservoir. Load into Bottom Zone.",
+          "Run Sous Vide at 175°F for 2 hours (alt: Egg Mode → Egg Bites at 175°F for 1 hr 10 min on Suvie 3.0). Carefully pour off water, lift tray out, and invert onto a board."
+        ]
+      }
+    ];
+
+    // Default starter week so app opens rich and immediately actionable
+    function createDefaultWeek() {
+      return {
+        Monday: {
+          lunch: { recipeId: "suvie-chicken-parmesan-lunch", servings: 2, frozen: false, finishTime: "12:30" },
+          dinner: { recipeId: "box-lemon-pepper-chicken", servings: 4, frozen: false, finishTime: "18:30" }
+        },
+        Tuesday: {
+          lunch: null,
+          dinner: { recipeId: "box-classic-steak", servings: 2, frozen: false, finishTime: "18:30" }
+        },
+        Wednesday: {
+          lunch: { recipeId: "suvie-fajita-grilled-chicken", servings: 2, frozen: false, finishTime: "12:30" },
+          dinner: { recipeId: "box-alfredo-gnocchi", servings: 2, frozen: false, finishTime: "18:45" }
+        },
+        Thursday: {
+          lunch: null,
+          dinner: { recipeId: "box-four-cheese-ravioli", servings: 2, frozen: false, finishTime: "18:30" }
+        },
+        Friday: {
+          lunch: null,
+          dinner: { recipeId: "box-carolines-horseradish-chicken", servings: 2, frozen: false, finishTime: "19:00" }
+        },
+        Saturday: { lunch: null, dinner: null },
+        Sunday: { lunch: null, dinner: null }
+      };
+    }
+
+    const DEFAULT_STATE = {
+      activeTab: "planner",
+      suviePricePerServing: 12.99,
+      suvieShipping: 12.99,
+      recipes: STARTER_RECIPES,
+      week: createDefaultWeek(),
+      checkedGrocery: {},
+      customGrocery: [],
+      priceOverrides: {},
+      checkedPrep: {},
+      librarySearch: "",
+      libraryCategory: "All",
+      libraryMode: "All",
+      prepCalcRecipeId: "bbq-chicken-bowl",
+      prepCalcFinish: "18:30",
+      prepCalcFrozen: false,
+      prepCalcServings: 4,
+      editingRecipeId: null
+    };
+
+    // =========================================================================
+    // STATE MANAGEMENT (with safe localStorage)
+    // =========================================================================
+    let state = loadState();
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return structuredClone(DEFAULT_STATE);
+        const parsed = JSON.parse(raw);
+        return {
+          ...structuredClone(DEFAULT_STATE),
+          ...parsed,
+          recipes: Array.isArray(parsed.recipes) && parsed.recipes.length ? parsed.recipes : structuredClone(STARTER_RECIPES),
+          week: parsed.week ? { ...createDefaultWeek(), ...parsed.week } : createDefaultWeek()
+        };
+      } catch (e) {
+        return structuredClone(DEFAULT_STATE);
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        // Ignore storage errors in restricted environments
+      }
+      scheduleCloudPush();
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function fmtMoney(n) {
+      const val = Number.isFinite(n) ? n : 0;
+      return "$" + val.toFixed(2);
+    }
+
+    function getRecipe(id) {
+      return state.recipes.find(r => r.id === id) || null;
+    }
+
+    function getMealDiyCost(recipe, servings) {
+      if (!recipe) return 0;
+      // Check if user overrode ingredient prices for this recipe
+      const mult = servings === 4 ? (recipe.category === "Breakfast" ? 1 : 2) : 1;
+      return recipe.ingredients.reduce((sum, ing) => {
+        const key = normKey(ing.name);
+        const override = state.priceOverrides[key];
+        if (typeof override === "number" && Number.isFinite(override)) {
+          return sum + override * mult;
+        }
+        return sum + (Number(ing.price2) || 0) * mult;
+      }, 0);
+    }
+
+    function normKey(name) {
+      return String(name || "").trim().toLowerCase().replace(/\s+/g, " ");
+    }
+
+    function modeBadgeClass(mode) {
+      const m = (mode || "").toLowerCase();
+      if (m.includes("air")) return "zone-airfry";
+      if (m.includes("sous")) return "zone-sousvide";
+      if (m.includes("roast")) return "zone-roast";
+      if (m.includes("reheat")) return "zone-reheat";
+      if (m.includes("bake")) return "zone-bake";
+      if (m.includes("broil")) return "zone-broil";
+      if (m.includes("slow")) return "zone-slowcook";
+      if (m.includes("egg")) return "zone-egg";
+      return "zone-none";
+    }
+
+    function formatZoneLine(zone, servings) {
+      if (!zone || !zone.mode || zone.mode === "None") return "Off / Unused";
+      const mins = servings === 4 ? (zone.min4 || zone.min2) : (zone.min2 || zone.min4);
+      if (!mins && zone.item && zone.item.toLowerCase().includes("scan physical card")) {
+        return `${zone.mode} · Scan Card`;
+      }
+      const tempPart = zone.temp ? ` ${zone.temp}°F` : "";
+      const timePart = mins ? ` · ${mins}m` : "";
+      return `${zone.mode}${tempPart}${timePart}`;
+    }
+
+    function subtractMinutes(hhmm, mins) {
+      if (!hhmm || !hhmm.includes(":")) return "—";
+      const [h, m] = hhmm.split(":").map(Number);
+      if (Number.isNaN(h) || Number.isNaN(m)) return "—";
+      let total = h * 60 + m - mins;
+      while (total < 0) total += 1440;
+      const nh = Math.floor(total / 60) % 24;
+      const nm = total % 60;
+      const ampm = nh >= 12 ? "PM" : "AM";
+      const h12 = nh % 12 === 0 ? 12 : nh % 12;
+      return `${h12}:${String(nm).padStart(2, "0")} ${ampm}`;
+    }
+
+    function format12Hour(hhmm) {
+      if (!hhmm || !hhmm.includes(":")) return hhmm || "—";
+      const [h, m] = hhmm.split(":").map(Number);
+      if (Number.isNaN(h) || Number.isNaN(m)) return hhmm;
+      const ampm = h >= 12 ? "PM" : "AM";
+      const h12 = h % 12 === 0 ? 12 : h % 12;
+      return `${h12}:${String(m).padStart(2, "0")} ${ampm}`;
+    }
+
+    function getPlannedEntries() {
+      const list = [];
+      DAYS.forEach(day => {
+        SLOTS.forEach(slot => {
+          const entry = state.week[day]?.[slot.id];
+          if (entry && entry.recipeId) {
+            const recipe = getRecipe(entry.recipeId);
+            if (recipe) list.push({ day, slot: slot.id, slotLabel: slot.label, ...entry, recipe });
+          }
+        });
+      });
+      return list;
+    }
+
+    function getAggregatedGroceries() {
+      const map = new Map();
+      getPlannedEntries().forEach(entry => {
+        const mult = entry.servings === 4 ? (entry.recipe.category === "Breakfast" ? 1 : 2) : 1;
+        entry.recipe.ingredients.forEach(ing => {
+          const key = normKey(ing.name);
+          const qty = entry.servings === 4 ? (Number(ing.qty4) || Number(ing.qty2) * mult) : (Number(ing.qty2) || 0);
+          const basePrice2 = Number(ing.price2) || 0;
+          const unitPrice = typeof state.priceOverrides[key] === "number" ? state.priceOverrides[key] : basePrice2;
+          const lineCost = unitPrice * mult;
+
+          if (!map.has(key)) {
+            map.set(key, {
+              key,
+              name: ing.name,
+              aisle: ing.aisle || "Pantry & Sauces",
+              qty: 0,
+              unit: ing.unit || "",
+              estCost: 0,
+              unitPrice2: unitPrice,
+              multCount: 0,
+              meals: new Set(),
+              diyTip: ing.diyTip || "",
+              isCustom: false
+            });
+          }
+          const row = map.get(key);
+          row.qty += qty;
+          row.estCost += lineCost;
+          row.multCount += mult;
+          row.meals.add(`${entry.day.slice(0, 3)} ${entry.slotLabel[0]}: ${entry.recipe.title}`);
+        });
+      });
+
+      state.customGrocery.forEach(item => {
+        const key = "custom_" + item.id;
+        map.set(key, {
+          key,
+          id: item.id,
+          name: item.name,
+          aisle: item.aisle || "Pantry & Sauces",
+          qty: item.qty || 1,
+          unit: item.unit || "",
+          estCost: Number(item.estCost) || 0,
+          unitPrice2: Number(item.estCost) || 0,
+          multCount: 1,
+          meals: new Set(["Manual item"]),
+          diyTip: "",
+          isCustom: true
+        });
+      });
+
+      return Array.from(map.values());
+    }
+
+    // Toast & Modal helpers
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      document.getElementById("toastText").textContent = msg;
+      el.classList.remove("opacity-0", "translate-y-2");
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.add("opacity-0", "translate-y-2");
+      }, 2400);
+    }
+
+    function openModal(title, bodyHtml, footerHtml = "", maxWidth = "max-w-3xl") {
+      const overlay = document.getElementById("modalOverlay");
+      const box = document.getElementById("modalBox");
+      box.className = `bg-white rounded-2xl shadow-2xl w-full ${maxWidth} max-h-[90vh] flex flex-col overflow-hidden border border-slate-200`;
+      document.getElementById("modalTitle").textContent = title;
+      document.getElementById("modalBody").innerHTML = bodyHtml;
+      const footer = document.getElementById("modalFooter");
+      if (footerHtml) {
+        footer.innerHTML = footerHtml;
+        footer.classList.remove("hidden");
+      } else {
+        footer.innerHTML = "";
+        footer.classList.add("hidden");
+      }
+      overlay.classList.remove("hidden");
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function closeModal() {
+      document.getElementById("modalOverlay").classList.add("hidden");
+    }
+
+    // =========================================================================
+    // RENDER KPIs & TABS
+    // =========================================================================
+    function renderKPIs() {
+      const entries = getPlannedEntries();
+      const lunchEntries = entries.filter(e => e.slot === "lunch");
+      const dinnerEntries = entries.filter(e => e.slot === "dinner");
+      const totalServings = entries.reduce((s, e) => s + (e.servings || 2), 0);
+      const mealDiy = entries.reduce((s, e) => s + getMealDiyCost(e.recipe, e.servings), 0);
+      const diyTotal = mealDiy + state.customGrocery.reduce((s, i) => s + (Number(i.estCost) || 0), 0);
+
+      // Compare planned lunches & dinners against Suvie meal plan pricing (+ shipping)
+      const suvieBenchmark = totalServings * (Number(state.suviePricePerServing) || 12.99)
+        + (entries.length > 0 ? Number(state.suvieShipping || 12.99) : 0);
+      const savings = suvieBenchmark - mealDiy;
+      const savingsPct = suvieBenchmark > 0 ? Math.round((savings / suvieBenchmark) * 100) : 0;
+
+      const avgPerServ = totalServings > 0 ? mealDiy / totalServings : 0;
+
+      document.getElementById("kpiStrip").innerHTML = `
+        <div class="bg-slate-800/80 border border-slate-700/80 rounded-xl px-3.5 py-2.5">
+          <div class="text-[11px] text-slate-400 font-medium">Planned Meals</div>
+          <div class="text-lg font-bold text-white mt-0.5">${entries.length} <span class="text-xs font-normal text-slate-300">(${lunchEntries.length}L · ${dinnerEntries.length}D)</span></div>
+        </div>
+        <div class="bg-slate-800/80 border border-slate-700/80 rounded-xl px-3.5 py-2.5">
+          <div class="text-[11px] text-slate-400 font-medium">Total Servings</div>
+          <div class="text-lg font-bold text-white mt-0.5">${totalServings} <span class="text-xs font-normal text-slate-300">${totalServings > 0 ? `(${fmtMoney(avgPerServ)}/serv)` : ""}</span></div>
+        </div>
+        <div class="bg-slate-800/80 border border-slate-700/80 rounded-xl px-3.5 py-2.5">
+          <div class="text-[11px] text-slate-400 font-medium">Est. DIY Groceries</div>
+          <div class="text-lg font-bold text-white mt-0.5">${fmtMoney(diyTotal)}</div>
+        </div>
+        <div class="bg-slate-800/80 border border-slate-700/80 rounded-xl px-3.5 py-2.5">
+          <div class="text-[11px] text-slate-400 font-medium">Suvie Plan Equiv.</div>
+          <div class="text-lg font-bold text-slate-200 mt-0.5">${fmtMoney(suvieBenchmark)} <span class="text-[10px] font-normal text-slate-400">meals+ship</span></div>
+        </div>
+        <div class="bg-emerald-500/15 border border-emerald-400/30 rounded-xl px-3.5 py-2.5 col-span-2 lg:col-span-1">
+          <div class="text-[11px] text-emerald-300 font-medium">Est. Weekly Savings</div>
+          <div class="text-lg font-bold ${savings >= 0 ? "text-emerald-300" : "text-amber-300"} mt-0.5">${fmtMoney(savings)} <span class="text-xs font-semibold">(${savingsPct}%)</span></div>
+        </div>
+      `;
+
+      document.getElementById("libraryCountBadge").textContent = state.recipes.length;
+      const gList = getAggregatedGroceries();
+      const unchecked = gList.filter(i => !state.checkedGrocery[i.key]).length;
+      document.getElementById("groceryCountBadge").textContent = unchecked;
+      document.getElementById("suviePriceInput").value = state.suviePricePerServing;
+    }
+
+    function switchTab(tabId) {
+      state.activeTab = tabId;
+      saveState();
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.tab === tabId);
+      });
+      document.querySelectorAll(".tab-panel").forEach(panel => {
+        panel.classList.toggle("hidden", panel.id !== `tab-${tabId}`);
+      });
+      renderActiveTab();
+    }
+
+    function renderActiveTab() {
+      renderKPIs();
+      if (state.activeTab === "planner") renderPlanner();
+      if (state.activeTab === "library") renderLibrary();
+      if (state.activeTab === "grocery") renderGrocery();
+      if (state.activeTab === "prep") renderPrep();
+      if (state.activeTab === "builder") renderBuilder();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // =========================================================================
+    // TAB 1: WEEKLY PLANNER
+    // =========================================================================
+    function renderPlanner() {
+      const container = document.getElementById("tab-planner");
+      const entries = getPlannedEntries();
+
+      const cardsHtml = DAYS.map(day => {
+        const slotHtml = SLOTS.map(slot => {
+          const entry = state.week[day]?.[slot.id];
+          const recipe = entry ? getRecipe(entry.recipeId) : null;
+
+          if (!recipe) {
+            return `
+              <div class="rounded-xl border border-dashed border-slate-300 bg-slate-50/80 p-3 flex flex-col justify-between min-h-[112px]">
+                <div class="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                  <i data-lucide="${slot.icon}" class="w-3.5 h-3.5"></i> ${slot.label}
+                </div>
+                <button data-assign="${day}|${slot.id}" class="mt-2 w-full py-2 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-800 text-xs font-semibold text-slate-600 flex items-center justify-center gap-1 transition">
+                  <i data-lucide="plus" class="w-3.5 h-3.5"></i> Assign Meal
+                </button>
+              </div>
+            `;
+          }
+
+          const cost = getMealDiyCost(recipe, entry.servings);
+          const topStr = formatZoneLine(recipe.topZone, entry.servings);
+          const botStr = formatZoneLine(recipe.bottomZone, entry.servings);
+          const topCls = modeBadgeClass(recipe.topZone?.mode);
+          const botCls = modeBadgeClass(recipe.bottomZone?.mode);
+
+          return `
+            <div class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm hover:shadow transition flex flex-col gap-2">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    <i data-lucide="${slot.icon}" class="w-3 h-3"></i> ${slot.label}
+                    <span class="text-slate-300">•</span>
+                    <span class="text-emerald-700 font-semibold">${fmtMoney(cost)} <span class="text-emerald-600/80 font-normal">(${fmtMoney(cost / (entry.servings || 1))}/serv)</span></span>
+                  </div>
+                  <button data-inspect="${recipe.id}|${entry.servings}" class="text-left text-xs sm:text-sm font-bold text-slate-900 hover:text-emerald-700 leading-snug mt-0.5 line-clamp-2 transition">${escapeHtml(recipe.title)}</button>
+                </div>
+                <button data-remove="${day}|${slot.id}" class="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition shrink-0" title="Remove meal">
+                  <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+
+              <div class="space-y-1 text-[11px]">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="text-[10px] font-bold text-slate-400 w-7 shrink-0">TOP</span>
+                  <span class="px-1.5 py-0.5 rounded border font-medium truncate ${topCls}">${escapeHtml(topStr)}</span>
+                </div>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="text-[10px] font-bold text-slate-400 w-7 shrink-0">BOT</span>
+                  <span class="px-1.5 py-0.5 rounded border font-medium truncate ${botCls}">${escapeHtml(botStr)}</span>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between gap-1.5 pt-2 border-t border-slate-100 flex-wrap">
+                <div class="flex items-center gap-1">
+                  <button data-toggle-servings="${day}|${slot.id}" class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 transition" title="Toggle 2 or 4 servings">
+                    ${entry.servings} serv
+                  </button>
+                  <button data-toggle-frozen="${day}|${slot.id}" class="text-[11px] font-semibold px-2 py-0.5 rounded-md transition ${entry.frozen ? "bg-sky-100 text-sky-800 border border-sky-200" : "bg-slate-100 text-slate-500 hover:bg-slate-200"}" title="Toggle From Frozen">
+                    ${entry.frozen ? "❄️ Frozen" : "Fresh"}
+                  </button>
+                </div>
+                <input type="time" data-finish-time="${day}|${slot.id}" value="${entry.finishTime || slot.defaultTime}" class="text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded px-1.5 py-0.5 focus:outline-none focus:border-emerald-400" title="Target Cool-to-Cook finish time" />
+              </div>
+            </div>
+          `;
+        }).join("");
+
+        const dayCost = SLOTS.reduce((s, slot) => {
+          const e = state.week[day]?.[slot.id];
+          return s + (e ? getMealDiyCost(getRecipe(e.recipeId), e.servings) : 0);
+        }, 0);
+
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm flex flex-col gap-3">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+              <h3 class="text-sm font-bold text-slate-900">${day}</h3>
+              <span class="text-[11px] font-semibold text-slate-500">${dayCost > 0 ? fmtMoney(dayCost) : "—"}</span>
+            </div>
+            <div class="flex flex-col gap-2.5 flex-1">
+              ${slotHtml}
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      container.innerHTML = `
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold text-slate-900">This Week's Suvie Plan</h2>
+            <p class="text-xs text-slate-500">Click any meal title for exact dual-zone dial settings. Toggle 2/4 servings or Fresh/Frozen anytime—your grocery list updates live.</p>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <button id="autoFillWeekBtn" class="text-xs font-semibold px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 shadow-sm transition">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Auto-Fill 4 Dinners
+            </button>
+            <button id="goGroceryBtn" class="text-xs font-semibold px-3 py-2 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 flex items-center gap-1.5 transition">
+              <i data-lucide="shopping-cart" class="w-3.5 h-3.5"></i> View Grocery List
+            </button>
+            <button id="clearWeekBtn" class="text-xs font-semibold px-3 py-2 rounded-lg bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-slate-500 hover:text-rose-700 flex items-center gap-1.5 transition">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Clear Week
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5">
+          ${cardsHtml}
+        </div>
+
+        <div class="mt-5 bg-slate-900 text-slate-100 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="flex items-start gap-3">
+            <div class="w-9 h-9 rounded-lg bg-sky-500/20 text-sky-300 flex items-center justify-center shrink-0">
+              <i data-lucide="snowflake" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <h3 class="text-sm font-bold">Suvie 3.0+ Cool-to-Cook Ready</h3>
+              <p class="text-xs text-slate-300 mt-0.5 leading-relaxed">
+                Roast, Air Fry, Sous Vide, Reheat, and Egg Mode can all be scheduled ahead using Cool-to-Cook. For overnight <span class="text-sky-300 font-semibold">Egg Bites</span>, add ice to the water bath around the silicone tray so Suvie drops quickly below holding temp.
+              </p>
+            </div>
+          </div>
+          <button id="jumpToPrepBtn" class="shrink-0 text-xs font-semibold bg-white text-slate-900 hover:bg-emerald-50 px-3.5 py-2 rounded-lg transition">
+            Open Prep &amp; Timing →
+          </button>
+        </div>
+      `;
+
+      // Wire events
+      container.querySelectorAll("[data-assign]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const [day, slot] = btn.dataset.assign.split("|");
+          openRecipePicker(day, slot);
+        });
+      });
+      container.querySelectorAll("[data-remove]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const [day, slot] = btn.dataset.remove.split("|");
+          state.week[day][slot] = null;
+          saveState();
+          renderActiveTab();
+          showToast(`Removed ${day} ${slot}`);
+        });
+      });
+      container.querySelectorAll("[data-toggle-servings]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const [day, slot] = btn.dataset.toggleServings.split("|");
+          const entry = state.week[day][slot];
+          if (!entry) return;
+          entry.servings = entry.servings === 4 ? 2 : 4;
+          saveState();
+          renderActiveTab();
+        });
+      });
+      container.querySelectorAll("[data-toggle-frozen]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const [day, slot] = btn.dataset.toggleFrozen.split("|");
+          const entry = state.week[day][slot];
+          if (!entry) return;
+          entry.frozen = !entry.frozen;
+          saveState();
+          renderActiveTab();
+        });
+      });
+      container.querySelectorAll("[data-finish-time]").forEach(inp => {
+        inp.addEventListener("change", () => {
+          const [day, slot] = inp.dataset.finishTime.split("|");
+          const entry = state.week[day][slot];
+          if (!entry) return;
+          entry.finishTime = inp.value;
+          saveState();
+          showToast(`Updated ${day} finish time to ${format12Hour(inp.value)}`);
+        });
+      });
+      container.querySelectorAll("[data-inspect]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const [id, srv] = btn.dataset.inspect.split("|");
+          openCardInspector(id, Number(srv) || 4);
+        });
+      });
+      document.getElementById("autoFillWeekBtn").addEventListener("click", () => {
+        const dinners = state.recipes.filter(r => r.category !== "Breakfast");
+        const shuffled = [...dinners].sort(() => Math.random() - 0.5);
+        ["Monday", "Tuesday", "Wednesday", "Thursday"].forEach((day, idx) => {
+          const pick = shuffled[idx % shuffled.length];
+          if (pick) {
+            state.week[day].dinner = { recipeId: pick.id, servings: 4, frozen: false, finishTime: "18:30" };
+          }
+        });
+        saveState();
+        renderActiveTab();
+        showToast("Auto-filled Mon–Thu dinners (4 servings each)");
+      });
+      document.getElementById("goGroceryBtn").addEventListener("click", () => switchTab("grocery"));
+      document.getElementById("jumpToPrepBtn").addEventListener("click", () => switchTab("prep"));
+      document.getElementById("clearWeekBtn").addEventListener("click", () => {
+        openModal(
+          "Clear Weekly Plan?",
+          `<p class="text-sm text-slate-600">This will clear all assigned Lunch and Dinner slots for Monday through Sunday. Your Recipe Card library will remain untouched.</p>`,
+          `<button id="cancelClearBtn" class="px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100">Cancel</button>
+           <button id="confirmClearBtn" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-rose-600 text-white hover:bg-rose-700">Clear Week</button>`,
+          "max-w-md"
+        );
+        document.getElementById("cancelClearBtn").addEventListener("click", closeModal);
+        document.getElementById("confirmClearBtn").addEventListener("click", () => {
+          DAYS.forEach(d => { state.week[d] = { lunch: null, dinner: null }; });
+          saveState();
+          closeModal();
+          renderActiveTab();
+          showToast("Weekly plan cleared");
+        });
+      });
+    }
+
+    function openRecipePicker(day, slot) {
+      const listHtml = state.recipes.map(r => {
+        const cost4 = getMealDiyCost(r, 4);
+        return `
+          <div class="border border-slate-200 rounded-xl p-3 hover:border-emerald-400 hover:bg-emerald-50/40 transition flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-sm font-bold text-slate-900">${escapeHtml(r.title)}</span>
+                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">${escapeHtml(r.category)}</span>
+                <span class="text-[11px] font-semibold text-emerald-700">${fmtMoney(cost4)} for 4 (${fmtMoney(cost4 / 4)}/serv)</span>
+              </div>
+              <div class="text-[11px] text-slate-500 mt-1 flex flex-wrap gap-2">
+                <span><strong>Top:</strong> ${escapeHtml(formatZoneLine(r.topZone, 4))}</span>
+                <span><strong>Bot:</strong> ${escapeHtml(formatZoneLine(r.bottomZone, 4))}</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button data-pick="${r.id}|2" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700">2 serv</button>
+              <button data-pick="${r.id}|4" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white">4 serv</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      openModal(
+        `Assign Meal — ${day} ${slot === "lunch" ? "Lunch" : "Dinner"}`,
+        `<div class="space-y-2.5">${listHtml}</div>`
+      );
+      document.getElementById("modalBody").querySelectorAll("[data-pick]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const [recipeId, serv] = btn.dataset.pick.split("|");
+          state.week[day][slot] = {
+            recipeId,
+            servings: Number(serv),
+            frozen: false,
+            finishTime: slot === "lunch" ? "12:30" : "18:30"
+          };
+          saveState();
+          closeModal();
+          renderActiveTab();
+          showToast(`Assigned to ${day} ${slot}`);
+        });
+      });
+    }
+
+    // =========================================================================
+    // CARD INSPECTOR MODAL
+    // =========================================================================
+    function openCardInspector(recipeId, servings = 4) {
+      const r = getRecipe(recipeId);
+      if (!r) return;
+      const mult = servings === 4 ? (r.category === "Breakfast" ? 1 : 2) : 1;
+      const cost = getMealDiyCost(r, servings);
+
+      const renderBody = (srv) => {
+        const m = srv === 4 ? (r.category === "Breakfast" ? 1 : 2) : 1;
+        const c = getMealDiyCost(r, srv);
+        const topMin = srv === 4 ? (r.topZone.min4 || r.topZone.min2) : (r.topZone.min2 || r.topZone.min4);
+        const botMin = srv === 4 ? (r.bottomZone.min4 || r.bottomZone.min2) : (r.bottomZone.min2 || r.bottomZone.min4);
+
+        return `
+          <div class="space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-900 text-white">${escapeHtml(r.category)}</span>
+                <span class="text-xs text-slate-600 flex items-center gap-1"><i data-lucide="clock" class="w-3.5 h-3.5"></i> ${r.prepMin}m prep · ${r.cookMin?.[srv] || r.cookMin?.[4] || 30}m cook</span>
+                <span class="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">Est. ${fmtMoney(c)} total (${fmtMoney(c / (srv || 1))}/serv)</span>
+              </div>
+              <div class="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-100">
+                <button data-insp-srv="2" class="text-xs font-semibold px-3 py-1 rounded-md ${srv === 2 ? "bg-white shadow-sm text-slate-900" : "text-slate-500"}">2 Servings</button>
+                <button data-insp-srv="4" class="text-xs font-semibold px-3 py-1 rounded-md ${srv === 4 ? "bg-white shadow-sm text-slate-900" : "text-slate-500"}">4 Servings</button>
+              </div>
+            </div>
+
+            ${r.hasCard ? `
+              <div class="rounded-xl border px-3.5 py-2.5 flex items-start gap-2 text-xs ${r.cardPending ? "border-amber-300 bg-amber-50 text-amber-900" : "border-emerald-200 bg-emerald-50 text-emerald-900"}">
+                <i data-lucide="nfc" class="w-4 h-4 shrink-0 mt-0.5 ${r.cardPending ? "text-amber-600" : "text-emerald-600"}"></i>
+                <div>
+                  <strong>${r.cardPending ? "Use Your Physical Meal Card (Tap Zone):" : `Physical Card Ready${r.boxLabel ? ` · ${escapeHtml(r.boxLabel)}` : ""}:`}</strong>
+                  ${r.cardPending ? "Exact dial times for this meal aren't published online—scan your original card on Suvie's Tap Zone, then click Edit to log the exact times if you'd like." : "You can scan the original card that came in your box on Suvie's Tap Zone, or enter the verified manual times below."}
+                </div>
+              </div>
+            ` : ""}
+
+            <!-- Dual-Zone Dial Display -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="rounded-xl border p-3.5 ${modeBadgeClass(r.topZone?.mode)}">
+                <div class="text-[10px] font-bold uppercase tracking-wider opacity-80">Top Zone Setting</div>
+                <div class="text-lg font-extrabold mt-0.5">${escapeHtml(r.topZone?.mode || "None")}${r.topZone?.temp ? ` · ${r.topZone.temp}°F` : ""}${topMin ? ` · ${topMin}m` : ""}</div>
+                <div class="text-xs mt-1.5 font-medium">${escapeHtml(r.topZone?.item || "Unused")}</div>
+                <div class="text-[11px] opacity-80 mt-0.5">${escapeHtml(r.topZone?.pan || "")}</div>
+              </div>
+              <div class="rounded-xl border p-3.5 ${modeBadgeClass(r.bottomZone?.mode)}">
+                <div class="text-[10px] font-bold uppercase tracking-wider opacity-80">Bottom Zone Setting</div>
+                <div class="text-lg font-extrabold mt-0.5">${escapeHtml(r.bottomZone?.mode || "None")}${r.bottomZone?.temp ? ` · ${r.bottomZone.temp}°F` : ""}${botMin ? ` · ${botMin}m` : ""}</div>
+                <div class="text-xs mt-1.5 font-medium">${escapeHtml(r.bottomZone?.item || "Unused")}</div>
+                <div class="text-[11px] opacity-80 mt-0.5">${escapeHtml(r.bottomZone?.pan || "")}</div>
+              </div>
+            </div>
+
+            ${r.broilFinish ? `
+              <div class="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 flex items-start gap-2 text-xs text-rose-900">
+                <i data-lucide="flame" class="w-4 h-4 text-rose-600 shrink-0 mt-0.5"></i>
+                <div><strong>Optional Broil Finish (${r.broilFinish.minutes} min):</strong> ${escapeHtml(r.broilFinish.note)}</div>
+              </div>
+            ` : ""}
+
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-[11px] font-bold text-slate-500 mr-1">Accessories:</span>
+              ${(r.accessories || []).map(a => `<span class="text-[11px] px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-700 font-medium">${escapeHtml(a)}</span>`).join("")}
+            </div>
+
+            <!-- Ingredients -->
+            <div>
+              <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Store-Bought Ingredients (${srv} serv)</h4>
+              <div class="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+                ${r.ingredients.map(ing => {
+                  const q = srv === 4 ? (ing.qty4 || ing.qty2 * m) : ing.qty2;
+                  const key = normKey(ing.name);
+                  const unitP = typeof state.priceOverrides[key] === "number" ? state.priceOverrides[key] : (Number(ing.price2) || 0);
+                  return `
+                    <div class="px-3.5 py-2.5 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                      <div>
+                        <span class="text-xs font-bold text-slate-900">${escapeHtml(ing.name)}</span>
+                        <span class="text-xs text-slate-500 ml-1.5">${q} ${escapeHtml(ing.unit)}</span>
+                        ${ing.diyTip ? `<div class="text-[11px] text-emerald-700 mt-0.5">💡 ${escapeHtml(ing.diyTip)}</div>` : ""}
+                      </div>
+                      <span class="text-xs font-semibold text-slate-600 shrink-0">${fmtMoney(unitP * m)}</span>
+                    </div>
+                  `;
+                }).join("")}
+              </div>
+            </div>
+
+            <!-- Steps -->
+            <div>
+              <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Prep &amp; Load Steps</h4>
+              <ol class="space-y-2">
+                ${(r.steps || []).map((s, idx) => `
+                  <li class="flex gap-2.5 text-xs text-slate-700 leading-relaxed">
+                    <span class="w-5 h-5 rounded-full bg-slate-900 text-white text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">${idx + 1}</span>
+                    <span>${escapeHtml(s)}</span>
+                  </li>
+                `).join("")}
+              </ol>
+            </div>
+
+            ${r.nutrition ? `
+              <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 grid grid-cols-5 gap-2 text-center">
+                <div><div class="text-[10px] text-slate-500">Calories</div><div class="text-sm font-bold">${r.nutrition.cal}</div></div>
+                <div><div class="text-[10px] text-slate-500">Protein</div><div class="text-sm font-bold text-emerald-700">${r.nutrition.protein}g</div></div>
+                <div><div class="text-[10px] text-slate-500">Carbs</div><div class="text-sm font-bold">${r.nutrition.carbs}g</div></div>
+                <div><div class="text-[10px] text-slate-500">Fat</div><div class="text-sm font-bold">${r.nutrition.fat}g</div></div>
+                <div><div class="text-[10px] text-slate-500">Sodium</div><div class="text-sm font-bold">${r.nutrition.sodium}mg</div></div>
+              </div>
+            ` : ""}
+
+            ${r.sourceUrl ? `
+              <div class="pt-2 border-t border-slate-100 text-xs text-slate-500 flex items-center gap-1.5">
+                <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+                Source card: <a href="${escapeHtml(r.sourceUrl)}" target="_blank" rel="noopener noreferrer" class="text-emerald-700 hover:underline font-medium truncate">${escapeHtml(r.sourceUrl)}</a>
+              </div>
+            ` : ""}
+          </div>
+        `;
+      };
+
+      const footerHtml = `
+        <button id="inspEditBtn" class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 flex items-center gap-1">
+          <i data-lucide="edit-3" class="w-3.5 h-3.5"></i> Edit / Duplicate
+        </button>
+        <button id="inspCloseBtn" class="px-4 py-1.5 text-xs font-semibold rounded-lg bg-slate-900 text-white hover:bg-slate-800">Done</button>
+      `;
+
+      openModal(r.title, renderBody(servings), footerHtml);
+
+      const bindInspSrv = () => {
+        document.getElementById("modalBody").querySelectorAll("[data-insp-srv]").forEach(b => {
+          b.addEventListener("click", () => {
+            const ns = Number(b.dataset.inspSrv);
+            document.getElementById("modalBody").innerHTML = renderBody(ns);
+            if (window.lucide) lucide.createIcons();
+            bindInspSrv();
+          });
+        });
+      };
+      bindInspSrv();
+      document.getElementById("inspCloseBtn").addEventListener("click", closeModal);
+      document.getElementById("inspEditBtn").addEventListener("click", () => {
+        state.editingRecipeId = r.id;
+        closeModal();
+        switchTab("builder");
+      });
+    }
+
+    // =========================================================================
+    // TAB 2: RECIPE CARD LIBRARY
+    // =========================================================================
+    function renderLibrary() {
+      const container = document.getElementById("tab-library");
+      const categories = ["All", "My Box Cards", "Italian", "Mexican", "Chicken", "Pork", "Beef", "Pasta", "Breakfast", "Custom"];
+      const q = (state.librarySearch || "").toLowerCase();
+
+      const filtered = state.recipes.filter(r => {
+        if (state.libraryCategory === "Custom" && !r.isCustom) return false;
+        if (state.libraryCategory === "My Box Cards" && !r.hasCard) return false;
+        if (state.libraryCategory === "Italian" && r.cuisine !== "Italian") return false;
+        if (state.libraryCategory === "Mexican" && r.cuisine !== "Mexican") return false;
+        if (!["All", "Custom", "My Box Cards", "Italian", "Mexican"].includes(state.libraryCategory) && r.category !== state.libraryCategory) return false;
+        if (state.libraryMode !== "All") {
+          const modes = [r.topZone?.mode, r.bottomZone?.mode];
+          if (!modes.includes(state.libraryMode)) return false;
+        }
+        if (q) {
+          const hay = `${r.title} ${r.category} ${r.cuisine || ""} ${r.ingredients.map(i => i.name).join(" ")}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      container.innerHTML = `
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            ${categories.map(cat => `
+              <button data-cat="${cat}" class="text-xs font-semibold px-3 py-1.5 rounded-full border transition ${state.libraryCategory === cat ? "bg-slate-900 text-white border-slate-900" : "bg-white text-slate-600 border-slate-200 hover:border-slate-400"}">${cat}</button>
+            `).join("")}
+          </div>
+          <div class="flex items-center gap-2">
+            <select id="modeFilterSelect" class="text-xs font-medium bg-white border border-slate-200 rounded-lg px-2.5 py-2 text-slate-700 focus:outline-none focus:border-emerald-500">
+              <option value="All">All Cook Modes</option>
+              ${COOK_MODES.filter(m => m !== "None").map(m => `<option value="${m}" ${state.libraryMode === m ? "selected" : ""}>${m}</option>`).join("")}
+            </select>
+            <div class="relative flex-1 sm:w-56">
+              <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5"></i>
+              <input id="libSearchInput" type="text" value="${escapeHtml(state.librarySearch)}" placeholder="Search cards or ingredients..." class="w-full text-xs bg-white border border-slate-200 rounded-lg pl-8 pr-3 py-2 focus:outline-none focus:border-emerald-500" />
+            </div>
+          </div>
+        </div>
+
+        ${filtered.length === 0 ? `
+          <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center">
+            <p class="text-sm font-semibold text-slate-700">No recipe cards match your filters.</p>
+            <button id="resetLibFiltersBtn" class="mt-3 text-xs font-semibold text-emerald-700 hover:underline">Reset filters</button>
+          </div>
+        ` : `
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            ${filtered.map(r => {
+              const cost4 = getMealDiyCost(r, 4);
+              const costPerServ = r.category === "Breakfast" ? cost4 / 4 : cost4 / 4;
+              return `
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition p-4 flex flex-col justify-between gap-3">
+                  <div>
+                    <div class="flex items-start justify-between gap-2">
+                      <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">${escapeHtml(r.category)}${r.cuisine ? ` · ${escapeHtml(r.cuisine)}` : ""}${r.isCustom ? " · Custom" : ""}</span>
+                        ${r.hasCard ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${r.cardPending ? "bg-amber-100 text-amber-800 border border-amber-200" : "bg-emerald-100 text-emerald-800 border border-emerald-200"}">${r.cardPending ? "Scan Physical Card" : "Card Ready"}</span>` : ""}
+                      </div>
+                      <span class="text-xs font-bold text-emerald-700">${fmtMoney(costPerServ)}/serv <span class="text-[10px] font-normal text-slate-500">(${fmtMoney(cost4)}/4)</span></span>
+                    </div>
+                    <h3 class="text-sm sm:text-base font-bold text-slate-900 mt-2 leading-snug">${escapeHtml(r.title)}</h3>
+                    <div class="text-[11px] text-slate-500 mt-1 flex items-center gap-2 flex-wrap">
+                      <span>Prep ${r.prepMin}m</span>
+                      <span>•</span>
+                      <span>Cook ${r.cookMin?.[4] || r.cookMin?.[2] || 30}m</span>
+                      ${r.nutrition ? `<span>•</span><span class="text-slate-700 font-semibold">${r.nutrition.protein}g protein</span>` : ""}
+                    </div>
+
+                    <div class="mt-3 space-y-1.5 text-[11px]">
+                      <div class="flex items-center gap-2">
+                        <span class="text-[10px] font-bold text-slate-400 w-7">TOP</span>
+                        <span class="px-2 py-0.5 rounded border font-medium truncate ${modeBadgeClass(r.topZone?.mode)}">${escapeHtml(formatZoneLine(r.topZone, 4))}</span>
+                      </div>
+                      <div class="flex items-center gap-2">
+                        <span class="text-[10px] font-bold text-slate-400 w-7">BOT</span>
+                        <span class="px-2 py-0.5 rounded border font-medium truncate ${modeBadgeClass(r.bottomZone?.mode)}">${escapeHtml(formatZoneLine(r.bottomZone, 4))}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="flex items-center gap-2 pt-3 border-t border-slate-100">
+                    <button data-lib-inspect="${r.id}" class="flex-1 text-xs font-semibold py-2 px-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white transition">View Card</button>
+                    <button data-lib-add="${r.id}" class="flex-1 text-xs font-semibold py-2 px-2.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition">+ Add to Day</button>
+                    ${r.isCustom ? `
+                      <button data-lib-del="${r.id}" class="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition" title="Delete custom card">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                      </button>
+                    ` : ""}
+                  </div>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        `}
+      `;
+
+      container.querySelectorAll("[data-cat]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.libraryCategory = btn.dataset.cat;
+          renderLibrary();
+          if (window.lucide) lucide.createIcons();
+        });
+      });
+      document.getElementById("modeFilterSelect").addEventListener("change", e => {
+        state.libraryMode = e.target.value;
+        renderLibrary();
+        if (window.lucide) lucide.createIcons();
+      });
+      document.getElementById("libSearchInput").addEventListener("input", e => {
+        state.librarySearch = e.target.value;
+        renderLibrary();
+        const inp = document.getElementById("libSearchInput");
+        if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+        if (window.lucide) lucide.createIcons();
+      });
+      const resetBtn = document.getElementById("resetLibFiltersBtn");
+      if (resetBtn) resetBtn.addEventListener("click", () => {
+        state.librarySearch = ""; state.libraryCategory = "All"; state.libraryMode = "All";
+        renderLibrary();
+        if (window.lucide) lucide.createIcons();
+      });
+      container.querySelectorAll("[data-lib-inspect]").forEach(btn => {
+        btn.addEventListener("click", () => openCardInspector(btn.dataset.libInspect, 4));
+      });
+      container.querySelectorAll("[data-lib-add]").forEach(btn => {
+        btn.addEventListener("click", () => openDayPickerForRecipe(btn.dataset.libAdd));
+      });
+      container.querySelectorAll("[data-lib-del]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const id = btn.dataset.libDel;
+          state.recipes = state.recipes.filter(r => r.id !== id);
+          DAYS.forEach(d => SLOTS.forEach(s => {
+            if (state.week[d][s.id]?.recipeId === id) state.week[d][s.id] = null;
+          }));
+          saveState();
+          renderActiveTab();
+          showToast("Deleted custom card");
+        });
+      });
+    }
+
+    function openDayPickerForRecipe(recipeId) {
+      const r = getRecipe(recipeId);
+      if (!r) return;
+      const defaultSlot = r.title.toLowerCase().includes("lunch") ? "lunch" : "dinner";
+      openModal(
+        `Add "${r.title}" to Week`,
+        `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          ${DAYS.map(day => `
+            <button data-daypick="${day}|${defaultSlot}" class="text-left p-3 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50 transition flex items-center justify-between">
+              <span class="text-sm font-bold text-slate-800">${day}</span>
+              <span class="text-[11px] font-semibold text-slate-500 capitalize">${defaultSlot} (4 serv)</span>
+            </button>
+          `).join("")}
+        </div>`,
+        "",
+        "max-w-lg"
+      );
+      document.getElementById("modalBody").querySelectorAll("[data-daypick]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const [day, slot] = btn.dataset.daypick.split("|");
+          state.week[day][slot] = {
+            recipeId: r.id,
+            servings: 4,
+            frozen: false,
+            finishTime: slot === "lunch" ? "12:30" : "18:30"
+          };
+          saveState();
+          closeModal();
+          showToast(`Added to ${day} ${slot}`);
+          renderKPIs();
+        });
+      });
+    }
+
+    // =========================================================================
+    // TAB 3: GROCERY LIST
+    // =========================================================================
+    function renderGrocery() {
+      const container = document.getElementById("tab-grocery");
+      const items = getAggregatedGroceries();
+      const totalEst = items.reduce((s, i) => s + i.estCost, 0);
+      const checkedCount = items.filter(i => state.checkedGrocery[i.key]).length;
+      const pct = items.length ? Math.round((checkedCount / items.length) * 100) : 0;
+
+      const byAisle = {};
+      AISLES.forEach(a => byAisle[a] = []);
+      items.forEach(item => {
+        const a = byAisle[item.aisle] ? item.aisle : "Pantry & Sauces";
+        byAisle[a].push(item);
+      });
+
+      const aisleBlocks = AISLES.filter(a => byAisle[a].length > 0).map(aisle => {
+        const rows = byAisle[aisle].map(item => {
+          const checked = !!state.checkedGrocery[item.key];
+          const qtyRounded = Number.isInteger(item.qty) ? item.qty : Number(item.qty.toFixed(2));
+          return `
+            <div class="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-slate-50 transition ${checked ? "opacity-55" : ""}">
+              <label class="flex items-start gap-3 cursor-pointer flex-1 min-w-0">
+                <input type="checkbox" data-check-item="${escapeHtml(item.key)}" ${checked ? "checked" : ""} class="mt-0.5 w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" />
+                <div class="min-w-0">
+                  <div class="text-sm font-semibold text-slate-900 ${checked ? "line-through" : ""}">${escapeHtml(item.name)} <span class="text-xs font-normal text-slate-500">· ${qtyRounded} ${escapeHtml(item.unit)}</span></div>
+                  <div class="text-[11px] text-slate-500 truncate">${escapeHtml(Array.from(item.meals).join(", "))}</div>
+                </div>
+              </label>
+              <div class="flex items-center gap-2 self-end sm:self-center shrink-0">
+                <div class="flex items-center gap-1 text-xs text-slate-500">
+                  <span>$</span>
+                  <input type="number" step="0.25" min="0" data-price-item="${escapeHtml(item.key)}" data-is-custom="${item.isCustom ? item.id : ""}" data-mult="${item.multCount || 1}" value="${item.estCost.toFixed(2)}" class="w-16 text-right font-semibold text-slate-800 bg-white border border-slate-200 rounded px-1.5 py-1 focus:outline-none focus:border-emerald-500" title="Edit total line price to update your DIY savings" />
+                </div>
+                ${item.isCustom ? `
+                  <button data-del-custom-groc="${item.id}" class="p-1 text-slate-400 hover:text-rose-600"><i data-lucide="x" class="w-4 h-4"></i></button>
+                ` : ""}
+              </div>
+            </div>
+          `;
+        }).join("");
+
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm print-break">
+            <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700">${aisle}</h3>
+              <span class="text-[11px] font-semibold text-slate-500">${byAisle[aisle].length} items</span>
+            </div>
+            <div class="divide-y divide-slate-100">${rows}</div>
+          </div>
+        `;
+      }).join("");
+
+      container.innerHTML = `
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 no-print">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold text-slate-900">Consolidated Grocery List</h2>
+            <p class="text-xs text-slate-500">Auto-built from your Weekly Planner. Edit any line price with your real store receipt to refine your Suvie savings tracker.</p>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <button id="copyGroceryBtn" class="text-xs font-semibold px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white flex items-center gap-1.5 transition">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i> Copy List
+            </button>
+            <button id="printGroceryBtn" class="text-xs font-semibold px-3 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 flex items-center gap-1.5 transition">
+              <i data-lucide="printer" class="w-3.5 h-3.5"></i> Print
+            </button>
+            <button id="uncheckAllGrocBtn" class="text-xs font-semibold px-3 py-2 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 transition">Uncheck All</button>
+          </div>
+        </div>
+
+        <!-- Progress & Add Bar -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 mb-4 shadow-sm no-print">
+          <div class="flex items-center justify-between text-xs font-semibold mb-2">
+            <span class="text-slate-700">${checkedCount} of ${items.length} checked off (${pct}%)</span>
+            <span class="text-emerald-700">Est. Total: ${fmtMoney(totalEst)}</span>
+          </div>
+          <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden mb-4">
+            <div class="h-full bg-emerald-500 transition-all duration-300" style="width:${pct}%"></div>
+          </div>
+
+          <form id="addGrocForm" class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+            <input id="newGrocName" type="text" required placeholder="Add extra item (e.g., Distilled water, foil, olive oil)..." class="sm:col-span-5 text-xs border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500" />
+            <select id="newGrocAisle" class="sm:col-span-3 text-xs border border-slate-200 rounded-lg px-2.5 py-2 bg-white focus:outline-none focus:border-emerald-500">
+              ${AISLES.map(a => `<option value="${a}">${a}</option>`).join("")}
+            </select>
+            <input id="newGrocPrice" type="number" step="0.25" min="0" placeholder="Est $" class="sm:col-span-2 text-xs border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500" />
+            <button type="submit" class="sm:col-span-2 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg px-3 py-2 transition">+ Add</button>
+          </form>
+        </div>
+
+        ${items.length === 0 ? `
+          <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center">
+            <p class="text-sm font-semibold text-slate-700">Your grocery list is empty because no meals are assigned this week.</p>
+          </div>
+        ` : `<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">${aisleBlocks}</div>`}
+      `;
+
+      container.querySelectorAll("[data-check-item]").forEach(cb => {
+        cb.addEventListener("change", () => {
+          state.checkedGrocery[cb.dataset.checkItem] = cb.checked;
+          saveState();
+          renderActiveTab();
+        });
+      });
+
+      container.querySelectorAll("[data-price-item]").forEach(inp => {
+        inp.addEventListener("change", () => {
+          const val = Math.max(0, Number(inp.value) || 0);
+          const customId = inp.dataset.isCustom;
+          if (customId) {
+            const item = state.customGrocery.find(i => i.id === customId);
+            if (item) item.estCost = val;
+          } else {
+            const mult = Number(inp.dataset.mult) || 1;
+            state.priceOverrides[inp.dataset.priceItem] = val / mult;
+          }
+          saveState();
+          renderActiveTab();
+          showToast("Updated item price & savings");
+        });
+      });
+
+      container.querySelectorAll("[data-del-custom-groc]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.customGrocery = state.customGrocery.filter(i => i.id !== btn.dataset.delCustomGroc);
+          saveState();
+          renderActiveTab();
+        });
+      });
+
+      document.getElementById("addGrocForm").addEventListener("submit", e => {
+        e.preventDefault();
+        const name = document.getElementById("newGrocName").value.trim();
+        if (!name) return;
+        state.customGrocery.push({
+          id: Date.now().toString(36),
+          name,
+          aisle: document.getElementById("newGrocAisle").value,
+          qty: 1,
+          unit: "item",
+          estCost: Number(document.getElementById("newGrocPrice").value) || 0
+        });
+        saveState();
+        renderActiveTab();
+        showToast(`Added "${name}"`);
+      });
+
+      document.getElementById("uncheckAllGrocBtn").addEventListener("click", () => {
+        state.checkedGrocery = {};
+        saveState();
+        renderActiveTab();
+      });
+
+      document.getElementById("printGroceryBtn").addEventListener("click", () => window.print());
+
+      document.getElementById("copyGroceryBtn").addEventListener("click", () => {
+        const lines = ["SUVIE WEEKLY GROCERY LIST", ""];
+        AISLES.forEach(a => {
+          if (!byAisle[a].length) return;
+          lines.push(`[${a}]`);
+          byAisle[a].forEach(i => {
+            const mark = state.checkedGrocery[i.key] ? "[x]" : "[ ]";
+            const q = Number.isInteger(i.qty) ? i.qty : Number(i.qty.toFixed(2));
+            lines.push(`${mark} ${i.name} — ${q} ${i.unit} (${fmtMoney(i.estCost)})`);
+          });
+          lines.push("");
+        });
+        lines.push(`Est. Total: ${fmtMoney(totalEst)}`);
+        copyText(lines.join("\n"));
+      });
+    }
+
+    function copyText(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast("Grocery list copied!")).catch(() => fallbackCopy(text));
+      } else {
+        fallbackCopy(text);
+      }
+    }
+
+    function fallbackCopy(text) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); showToast("Grocery list copied!"); } catch (e) { showToast("Could not copy automatically"); }
+      document.body.removeChild(ta);
+    }
+
+    // =========================================================================
+    // TAB 4: SUNDAY PREP & COOL-TO-COOK CALCULATOR
+    // =========================================================================
+    function renderPrep() {
+      const container = document.getElementById("tab-prep");
+      const entries = getPlannedEntries();
+
+      // Build actionable Sunday prep tasks from planned week
+      const prepGroups = {
+        "Proteins & Vacuum Sealing": [],
+        "Produce & Sides": [],
+        "Sauces & Seasoning": [],
+        "Hardware & Reservoir": [
+          { id: "hw-water", text: "Top up Suvie water reservoir with distilled water to the Max Fill Line." },
+          { id: "hw-pans", text: "Stage clean 13\"×7\" Suvie pans, lids, and roasting rack for easy night-before loading." }
+        ]
+      };
+
+      const hasEggBites = entries.some(e => e.recipe.id === "bacon-cheddar-egg-bites");
+      if (hasEggBites) {
+        prepGroups["Hardware & Reservoir"].push({
+          id: "hw-egg",
+          text: "Pre-cook crispy bacon & spray your 4-cup silicone egg tray. Keep ice ready if scheduling egg bites overnight in Sous Vide."
+        });
+      }
+
+      const hasSousVide = entries.some(e => e.recipe.bottomZone?.mode === "Sous Vide" || e.recipe.topZone?.mode === "Sous Vide");
+      if (hasSousVide) {
+        prepGroups["Proteins & Vacuum Sealing"].push({
+          id: "sv-bag",
+          text: "Season and vacuum-seal Sous Vide proteins flat so water circulates evenly when submerged."
+        });
+      }
+
+      entries.forEach((e, idx) => {
+        const prefix = `${e.day.slice(0, 3)} ${e.slotLabel}`;
+        const prot = e.recipe.ingredients.find(i => i.aisle === "Meat & Seafood");
+        if (prot) {
+          prepGroups["Proteins & Vacuum Sealing"].push({
+            id: `prot-${e.day}-${e.slot}-${e.recipe.id}`,
+            text: `<strong>${prefix} — ${escapeHtml(e.recipe.title)}:</strong> Portion ${e.servings === 4 ? (prot.qty4 || prot.qty2 * 2) : prot.qty2} ${escapeHtml(prot.unit)} ${escapeHtml(prot.name)}.`
+          });
+        }
+        const prods = e.recipe.ingredients.filter(i => i.aisle === "Produce");
+        if (prods.length) {
+          prepGroups["Produce & Sides"].push({
+            id: `prod-${e.day}-${e.slot}-${e.recipe.id}`,
+            text: `<strong>${prefix}:</strong> Wash/dice ${prods.map(p => escapeHtml(p.name)).join(", ")}.`
+          });
+        }
+        const sauces = e.recipe.ingredients.filter(i => i.aisle === "Pantry & Sauces");
+        if (sauces.length) {
+          prepGroups["Sauces & Seasoning"].push({
+            id: `sauce-${e.day}-${e.slot}-${e.recipe.id}`,
+            text: `<strong>${prefix}:</strong> Measure/label ${sauces.map(p => escapeHtml(p.name)).join(", ")}.`
+          });
+        }
+      });
+
+      // Cool-to-Cook Calculator
+      const calcRecipe = getRecipe(state.prepCalcRecipeId) || state.recipes[0];
+      const topMin = calcRecipe ? (state.prepCalcServings === 4 ? (calcRecipe.topZone?.min4 || calcRecipe.topZone?.min2 || 0) : (calcRecipe.topZone?.min2 || 0)) : 0;
+      const botMin = calcRecipe ? (state.prepCalcServings === 4 ? (calcRecipe.bottomZone?.min4 || calcRecipe.bottomZone?.min2 || 0) : (calcRecipe.bottomZone?.min2 || 0)) : 0;
+      const thawBuffer = state.prepCalcFrozen ? 15 : 0;
+      const preheatBuffer = (calcRecipe?.bottomZone?.mode === "Sous Vide") ? 10 : 5;
+      const topStart = topMin > 0 ? subtractMinutes(state.prepCalcFinish, topMin + thawBuffer + preheatBuffer) : "Unused";
+      const botStart = botMin > 0 ? subtractMinutes(state.prepCalcFinish, botMin + thawBuffer + preheatBuffer) : "Unused";
+
+      const prepCards = Object.entries(prepGroups).filter(([, list]) => list.length > 0).map(([group, list]) => `
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-600 mb-3">${group}</h3>
+          <div class="space-y-2.5">
+            ${list.map(t => `
+              <label class="flex items-start gap-2.5 cursor-pointer text-xs text-slate-700 leading-relaxed ${state.checkedPrep[t.id] ? "opacity-50 line-through" : ""}">
+                <input type="checkbox" data-prep-cb="${t.id}" ${state.checkedPrep[t.id] ? "checked" : ""} class="mt-0.5 w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" />
+                <span>${t.text}</span>
+              </label>
+            `).join("")}
+          </div>
+        </div>
+      `).join("");
+
+      container.innerHTML = `
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <!-- Cool-to-Cook Calculator -->
+          <div class="lg:col-span-5">
+            <div class="bg-slate-900 text-white rounded-2xl p-5 shadow-md sticky top-20">
+              <div class="flex items-center gap-2 text-emerald-300 text-xs font-bold uppercase tracking-wider">
+                <i data-lucide="timer" class="w-4 h-4"></i> Cool-to-Cook Scheduler
+              </div>
+              <h2 class="text-lg font-bold mt-1">Dual-Zone Start Estimator</h2>
+              <p class="text-xs text-slate-300 mt-1">Pick a recipe and dinner finish time. On Suvie 3.0+, Roast, Air Fry, Sous Vide, Reheat &amp; Egg Mode all schedule ahead automatically.</p>
+
+              <div class="space-y-3 mt-4">
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-300 mb-1">Recipe Card</label>
+                  <select id="calcRecipeSelect" class="w-full text-xs bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-emerald-400">
+                    ${state.recipes.map(r => `<option value="${r.id}" ${r.id === calcRecipe?.id ? "selected" : ""}>${escapeHtml(r.title)}</option>`).join("")}
+                  </select>
+                </div>
+                <div class="grid grid-cols-3 gap-2">
+                  <div>
+                    <label class="block text-[11px] font-semibold text-slate-300 mb-1">Finish Time</label>
+                    <input id="calcFinishInput" type="time" value="${state.prepCalcFinish}" class="w-full text-xs bg-slate-800 border border-slate-700 rounded-lg px-2 py-2 text-white" />
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-semibold text-slate-300 mb-1">Servings</label>
+                    <select id="calcServSelect" class="w-full text-xs bg-slate-800 border border-slate-700 rounded-lg px-2 py-2 text-white">
+                      <option value="2" ${state.prepCalcServings === 2 ? "selected" : ""}>2 serv</option>
+                      <option value="4" ${state.prepCalcServings === 4 ? "selected" : ""}>4 serv</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-semibold text-slate-300 mb-1">State</label>
+                    <select id="calcFrozenSelect" class="w-full text-xs bg-slate-800 border border-slate-700 rounded-lg px-2 py-2 text-white">
+                      <option value="false" ${!state.prepCalcFrozen ? "selected" : ""}>Fresh/Chilled</option>
+                      <option value="true" ${state.prepCalcFrozen ? "selected" : ""}>From Frozen</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <div class="mt-5 grid grid-cols-2 gap-3">
+                <div class="bg-slate-800/90 border border-slate-700 rounded-xl p-3">
+                  <div class="text-[10px] font-bold text-slate-400 uppercase">Top Zone Starts</div>
+                  <div class="text-lg font-extrabold text-amber-300 mt-0.5">${topStart}</div>
+                  <div class="text-[11px] text-slate-300 mt-0.5">${escapeHtml(formatZoneLine(calcRecipe?.topZone, state.prepCalcServings))}</div>
+                </div>
+                <div class="bg-slate-800/90 border border-slate-700 rounded-xl p-3">
+                  <div class="text-[10px] font-bold text-slate-400 uppercase">Bottom Zone Starts</div>
+                  <div class="text-lg font-extrabold text-sky-300 mt-0.5">${botStart}</div>
+                  <div class="text-[11px] text-slate-300 mt-0.5">${escapeHtml(formatZoneLine(calcRecipe?.bottomZone, state.prepCalcServings))}</div>
+                </div>
+              </div>
+
+              <div class="mt-3 text-[11px] text-slate-400 leading-relaxed">
+                Includes ~${preheatBuffer}m ramp buffer${state.prepCalcFrozen ? " + 15m thaw buffer" : ""}. Exact auto-start is calculated by your Suvie 3.0+ firmware when you confirm Schedule.
+              </div>
+            </div>
+          </div>
+
+          <!-- Sunday Prep Checklist -->
+          <div class="lg:col-span-7 space-y-4">
+            <div class="flex items-center justify-between">
+              <div>
+                <h2 class="text-base sm:text-lg font-bold text-slate-900">Sunday Prep Checklist</h2>
+                <p class="text-xs text-slate-500">Generated directly from the meals assigned in your Weekly Planner.</p>
+              </div>
+              <button id="resetPrepBtn" class="text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600">Reset Checks</button>
+            </div>
+            ${prepCards}
+          </div>
+        </div>
+      `;
+
+      container.querySelectorAll("[data-prep-cb]").forEach(cb => {
+        cb.addEventListener("change", () => {
+          state.checkedPrep[cb.dataset.prepCb] = cb.checked;
+          saveState();
+          renderPrep();
+          if (window.lucide) lucide.createIcons();
+        });
+      });
+      document.getElementById("resetPrepBtn").addEventListener("click", () => {
+        state.checkedPrep = {};
+        saveState();
+        renderPrep();
+        if (window.lucide) lucide.createIcons();
+      });
+      document.getElementById("calcRecipeSelect").addEventListener("change", e => {
+        state.prepCalcRecipeId = e.target.value;
+        saveState();
+        renderPrep();
+        if (window.lucide) lucide.createIcons();
+      });
+      document.getElementById("calcFinishInput").addEventListener("change", e => {
+        state.prepCalcFinish = e.target.value;
+        saveState();
+        renderPrep();
+        if (window.lucide) lucide.createIcons();
+      });
+      document.getElementById("calcServSelect").addEventListener("change", e => {
+        state.prepCalcServings = Number(e.target.value);
+        saveState();
+        renderPrep();
+        if (window.lucide) lucide.createIcons();
+      });
+      document.getElementById("calcFrozenSelect").addEventListener("change", e => {
+        state.prepCalcFrozen = e.target.value === "true";
+        saveState();
+        renderPrep();
+        if (window.lucide) lucide.createIcons();
+      });
+    }
+
+    // =========================================================================
+    // TAB 5: CUSTOM CARD BUILDER
+    // =========================================================================
+    function renderBuilder() {
+      const container = document.getElementById("tab-builder");
+      const editing = state.editingRecipeId ? getRecipe(state.editingRecipeId) : null;
+      const draftIngs = editing
+        ? editing.ingredients.map(i => `${i.name} | ${i.qty2} | ${i.unit} | ${i.aisle} | ${i.price2}`).join("\n")
+        : "Chicken thighs | 12 | oz | Meat & Seafood | 4.50\nBroccoli florets | 8 | oz | Produce | 1.50\nGarlic butter | 2 | tbsp | Dairy & Eggs | 1.00";
+      const draftSteps = editing ? editing.steps.join("\n") : "Season protein and place on roasting rack in Top Zone.\nToss vegetables with olive oil, salt, and pepper in Bottom Zone.\nRun Cook Now or Schedule with Cool-to-Cook.";
+
+      container.innerHTML = `
+        <div class="max-w-4xl mx-auto">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h2 class="text-base sm:text-lg font-bold text-slate-900">${editing ? `Edit Card: ${escapeHtml(editing.title)}` : "Add Your Own Suvie Recipe Card"}</h2>
+              <p class="text-xs text-slate-500">Transcribe any physical Suvie meal card or create your own custom dual-zone recipe.</p>
+            </div>
+            ${editing ? `<button id="cancelEditCardBtn" class="text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700">New Blank Card</button>` : ""}
+          </div>
+
+          <form id="cardBuilderForm" class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-5">
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+              <div class="sm:col-span-6">
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Recipe Title *</label>
+                <input id="cbTitle" type="text" required value="${escapeHtml(editing ? editing.title : "")}" placeholder="e.g., Lemon Pepper Chicken & Potatoes" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500" />
+              </div>
+              <div class="sm:col-span-3">
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Category</label>
+                <select id="cbCat" class="w-full text-sm border border-slate-300 rounded-lg px-2.5 py-2 bg-white">
+                  ${["Chicken", "Beef", "Pork", "Breakfast", "Vegetarian", "Pasta"].map(c => `<option value="${c}" ${editing?.category === c ? "selected" : ""}>${c}</option>`).join("")}
+                </select>
+              </div>
+              <div class="sm:col-span-3">
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Prep Time (min)</label>
+                <input id="cbPrep" type="number" min="1" value="${editing ? editing.prepMin : 10}" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2" />
+              </div>
+              <div class="sm:col-span-12">
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Source URL (optional — e.g. blog.suvie.com link)</label>
+                <input id="cbUrl" type="url" value="${escapeHtml(editing?.sourceUrl || "")}" placeholder="https://blog.suvie.com/..." class="w-full text-xs border border-slate-300 rounded-lg px-3 py-2" />
+              </div>
+            </div>
+
+            <!-- Dual Zone Controls -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div class="rounded-xl border border-amber-200 bg-amber-50/60 p-4 space-y-2.5">
+                <div class="text-xs font-bold uppercase tracking-wider text-amber-900">Top Zone</div>
+                <div class="grid grid-cols-2 gap-2">
+                  <select id="cbTopMode" class="text-xs border border-amber-200 rounded-lg px-2 py-1.5 bg-white">
+                    ${COOK_MODES.map(m => `<option value="${m}" ${editing?.topZone?.mode === m ? "selected" : ""}>${m}</option>`).join("")}
+                  </select>
+                  <input id="cbTopTemp" type="number" placeholder="Temp °F" value="${editing?.topZone?.temp ?? 375}" class="text-xs border border-amber-200 rounded-lg px-2.5 py-1.5 bg-white" />
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <input id="cbTopMin2" type="number" placeholder="Min (2 serv)" value="${editing?.topZone?.min2 ?? 20}" class="text-xs border border-amber-200 rounded-lg px-2.5 py-1.5 bg-white" />
+                  <input id="cbTopMin4" type="number" placeholder="Min (4 serv)" value="${editing?.topZone?.min4 ?? 28}" class="text-xs border border-amber-200 rounded-lg px-2.5 py-1.5 bg-white" />
+                </div>
+                <input id="cbTopItem" type="text" placeholder="What goes in Top Zone?" value="${escapeHtml(editing?.topZone?.item || "")}" class="w-full text-xs border border-amber-200 rounded-lg px-2.5 py-1.5 bg-white" />
+                <input id="cbTopPan" type="text" placeholder="Pan/Rack (e.g., Roasting rack in pan)" value="${escapeHtml(editing?.topZone?.pan || "Suvie pan")}" class="w-full text-xs border border-amber-200 rounded-lg px-2.5 py-1.5 bg-white" />
+              </div>
+
+              <div class="rounded-xl border border-sky-200 bg-sky-50/60 p-4 space-y-2.5">
+                <div class="text-xs font-bold uppercase tracking-wider text-sky-900">Bottom Zone</div>
+                <div class="grid grid-cols-2 gap-2">
+                  <select id="cbBotMode" class="text-xs border border-sky-200 rounded-lg px-2 py-1.5 bg-white">
+                    ${COOK_MODES.map(m => `<option value="${m}" ${editing?.bottomZone?.mode === m ? "selected" : ""}>${m}</option>`).join("")}
+                  </select>
+                  <input id="cbBotTemp" type="number" placeholder="Temp °F" value="${editing?.bottomZone?.temp ?? 350}" class="text-xs border border-sky-200 rounded-lg px-2.5 py-1.5 bg-white" />
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <input id="cbBotMin2" type="number" placeholder="Min (2 serv)" value="${editing?.bottomZone?.min2 ?? 18}" class="text-xs border border-sky-200 rounded-lg px-2.5 py-1.5 bg-white" />
+                  <input id="cbBotMin4" type="number" placeholder="Min (4 serv)" value="${editing?.bottomZone?.min4 ?? 25}" class="text-xs border border-sky-200 rounded-lg px-2.5 py-1.5 bg-white" />
+                </div>
+                <input id="cbBotItem" type="text" placeholder="What goes in Bottom Zone?" value="${escapeHtml(editing?.bottomZone?.item || "")}" class="w-full text-xs border border-sky-200 rounded-lg px-2.5 py-1.5 bg-white" />
+                <input id="cbBotPan" type="text" placeholder="Pan/Rack (e.g., Suvie pan)" value="${escapeHtml(editing?.bottomZone?.pan || "Suvie pan")}" class="w-full text-xs border border-sky-200 rounded-lg px-2.5 py-1.5 bg-white" />
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Ingredients (one per line: <code class="text-[11px] bg-slate-100 px-1 rounded">Name | Qty for 2 serv | Unit | Aisle | Price for 2 serv</code>)</label>
+              <textarea id="cbIngs" rows="5" class="w-full text-xs font-mono border border-slate-300 rounded-lg p-3 focus:outline-none focus:border-emerald-500">${escapeHtml(draftIngs)}</textarea>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Prep &amp; Load Steps (one step per line)</label>
+              <textarea id="cbSteps" rows="4" class="w-full text-xs border border-slate-300 rounded-lg p-3 focus:outline-none focus:border-emerald-500">${escapeHtml(draftSteps)}</textarea>
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button type="submit" class="px-5 py-2.5 text-sm font-bold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition">
+                ${editing ? "Save Changes" : "Save Custom Card"}
+              </button>
+            </div>
+          </form>
+        </div>
+      `;
+
+      const cancelBtn = document.getElementById("cancelEditCardBtn");
+      if (cancelBtn) cancelBtn.addEventListener("click", () => {
+        state.editingRecipeId = null;
+        renderBuilder();
+        if (window.lucide) lucide.createIcons();
+      });
+
+      document.getElementById("cardBuilderForm").addEventListener("submit", e => {
+        e.preventDefault();
+        const title = document.getElementById("cbTitle").value.trim();
+        if (!title) return;
+
+        const ingredients = document.getElementById("cbIngs").value
+          .split("\n")
+          .map(l => l.trim())
+          .filter(Boolean)
+          .map(line => {
+            const parts = line.split("|").map(p => p.trim());
+            const q2 = Number(parts[1]) || 1;
+            const cat = document.getElementById("cbCat").value;
+            return {
+              name: parts[0] || "Ingredient",
+              qty2: q2,
+              qty4: cat === "Breakfast" ? q2 : q2 * 2,
+              unit: parts[2] || "unit",
+              aisle: AISLES.includes(parts[3]) ? parts[3] : "Pantry & Sauces",
+              price2: Number(parts[4]) || 0,
+              diyTip: ""
+            };
+          });
+
+        const steps = document.getElementById("cbSteps").value
+          .split("\n")
+          .map(s => s.trim())
+          .filter(Boolean);
+
+        const topMin2 = Number(document.getElementById("cbTopMin2").value) || 0;
+        const topMin4 = Number(document.getElementById("cbTopMin4").value) || topMin2;
+        const botMin2 = Number(document.getElementById("cbBotMin2").value) || 0;
+        const botMin4 = Number(document.getElementById("cbBotMin4").value) || botMin2;
+
+        const newCard = {
+          id: editing && editing.isCustom ? editing.id : "custom-" + Date.now().toString(36),
+          title,
+          category: document.getElementById("cbCat").value,
+          sourceUrl: document.getElementById("cbUrl").value.trim(),
+          isCustom: true,
+          prepMin: Number(document.getElementById("cbPrep").value) || 10,
+          cookMin: {
+            2: Math.max(topMin2, botMin2),
+            4: Math.max(topMin4, botMin4)
+          },
+          defaultServings: 4,
+          nutrition: editing?.nutrition || null,
+          broilFinish: editing?.broilFinish || null,
+          accessories: ["2x Suvie Pans (13\"×7\")"],
+          topZone: {
+            mode: document.getElementById("cbTopMode").value,
+            temp: Number(document.getElementById("cbTopTemp").value) || 0,
+            min2: topMin2,
+            min4: topMin4,
+            item: document.getElementById("cbTopItem").value.trim() || "—",
+            pan: document.getElementById("cbTopPan").value.trim() || "Suvie pan"
+          },
+          bottomZone: {
+            mode: document.getElementById("cbBotMode").value,
+            temp: Number(document.getElementById("cbBotTemp").value) || 0,
+            min2: botMin2,
+            min4: botMin4,
+            item: document.getElementById("cbBotItem").value.trim() || "—",
+            pan: document.getElementById("cbBotPan").value.trim() || "Suvie pan"
+          },
+          ingredients: ingredients.length ? ingredients : [{ name: "Custom ingredient", qty2: 1, qty4: 2, unit: "item", aisle: "Pantry & Sauces", price2: 5, diyTip: "" }],
+          steps: steps.length ? steps : ["Load pans and run Suvie settings."]
+        };
+
+        if (editing && editing.isCustom) {
+          const idx = state.recipes.findIndex(r => r.id === editing.id);
+          if (idx >= 0) state.recipes[idx] = newCard;
+        } else {
+          state.recipes.unshift(newCard);
+        }
+
+        state.editingRecipeId = null;
+        saveState();
+        switchTab("library");
+        showToast(`Saved "${newCard.title}"`);
+      });
+    }
+
+    // =========================================================================
+    // SUPABASE REALTIME SYNC ENGINE (optional; localStorage works offline too)
+    // =========================================================================
+    const SYNC_CFG_KEY = "suvie_supabase_sync_cfg_v1";
+    let sbClient = null;
+    let sbChannel = null;
+    let syncTimer = null;
+    let isRemoteApplying = false;
+
+    function loadSyncConfig() {
+      try {
+        const raw = localStorage.getItem(SYNC_CFG_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        return {
+          url: parsed.url || "https://lzygfzzutmlsrpyxjqci.supabase.co",
+          anonKey: parsed.anonKey || "sb_publishable_NCKSEMr2y_7kKwc4WJtrtA_FmaW4EKT",
+          roomId: parsed.roomId || "baker-family",
+          enabled: typeof parsed.enabled === "boolean" ? parsed.enabled : true
+        };
+      } catch (e) {
+        return { url: "https://lzygfzzutmlsrpyxjqci.supabase.co", anonKey: "sb_publishable_NCKSEMr2y_7kKwc4WJtrtA_FmaW4EKT", roomId: "baker-family", enabled: true };
+      }
+    }
+
+    function saveSyncConfig(cfg) {
+      try { localStorage.setItem(SYNC_CFG_KEY, JSON.stringify(cfg)); } catch (e) {}
+    }
+
+    function setSyncDot(status) {
+      const dot = document.getElementById("syncDot");
+      if (!dot) return;
+      if (status === "live") dot.className = "w-2 h-2 rounded-full bg-emerald-400 inline-block";
+      else if (status === "syncing") dot.className = "w-2 h-2 rounded-full bg-amber-400 inline-block animate-pulse";
+      else if (status === "error") dot.className = "w-2 h-2 rounded-full bg-rose-400 inline-block";
+      else dot.className = "w-2 h-2 rounded-full bg-slate-500 inline-block";
+    }
+
+    async function connectSupabase(cfg, showMsg = true) {
+      if (!cfg.url || !cfg.anonKey || !cfg.roomId) {
+        setSyncDot("off");
+        return false;
+      }
+      if (!window.supabase || !window.supabase.createClient) {
+        setSyncDot("error");
+        if (showMsg) showToast("Supabase client failed to load");
+        return false;
+      }
+      try {
+        setSyncDot("syncing");
+        if (sbChannel && sbClient) {
+          await sbClient.removeChannel(sbChannel);
+          sbChannel = null;
+        }
+        sbClient = window.supabase.createClient(cfg.url.trim(), cfg.anonKey.trim());
+        const room = cfg.roomId.trim();
+
+        // Pull existing shared state if present
+        const { data, error } = await sbClient
+          .from("suvie_plans")
+          .select("state, updated_at")
+          .eq("id", room)
+          .maybeSingle();
+
+        if (error) throw error;
+
+        if (data && data.state) {
+          isRemoteApplying = true;
+          state = { ...structuredClone(DEFAULT_STATE), ...data.state };
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+          renderActiveTab();
+          isRemoteApplying = false;
+          if (showMsg) showToast(`Synced room "${room}"`);
+        } else {
+          // Seed shared room with current local state
+          const { error: upErr } = await sbClient
+            .from("suvie_plans")
+            .upsert({ id: room, state, updated_at: new Date().toISOString() });
+          if (upErr) throw upErr;
+          if (showMsg) showToast(`Created shared room "${room}"`);
+        }
+
+        // Subscribe to realtime updates from other devices
+        sbChannel = sbClient
+          .channel("suvie_plans_" + room)
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "suvie_plans", filter: `id=eq.${room}` },
+            payload => {
+              const next = payload.new && payload.new.state;
+              if (!next || isRemoteApplying) return;
+              isRemoteApplying = true;
+              state = { ...structuredClone(DEFAULT_STATE), ...next };
+              try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+              renderActiveTab();
+              isRemoteApplying = false;
+              setSyncDot("live");
+              showToast("Updated from another device");
+            }
+          )
+          .subscribe();
+
+        cfg.enabled = true;
+        saveSyncConfig(cfg);
+        setSyncDot("live");
+        return true;
+      } catch (err) {
+        console.error("Supabase sync error:", err);
+        setSyncDot("error");
+        if (showMsg) showToast("Sync error: " + (err?.message || err?.code || "check URL, key & table SQL"));
+        return false;
+      }
+    }
+
+    function scheduleCloudPush() {
+      const cfg = loadSyncConfig();
+      if (!cfg.enabled || !sbClient || isRemoteApplying) return;
+      setSyncDot("syncing");
+      if (syncTimer) clearTimeout(syncTimer);
+      syncTimer = setTimeout(async () => {
+        try {
+          const { error } = await sbClient
+            .from("suvie_plans")
+            .upsert({ id: cfg.roomId.trim(), state, updated_at: new Date().toISOString() });
+          if (error) throw error;
+          setSyncDot("live");
+        } catch (err) {
+          console.error("Cloud push failed:", err);
+          setSyncDot("error");
+        }
+      }, 450);
+    }
+
+    // =========================================================================
+    // BACKUP / RESTORE MODAL (JSON Export & Import)
+    // =========================================================================
+    function openBackupModal() {
+      const jsonPreview = JSON.stringify(state, null, 2);
+      const cfg = loadSyncConfig();
+      const setupSql = `create table if not exists suvie_plans (\n  id text primary key,\n  state jsonb not null,\n  updated_at timestamptz default now()\n);\nalter table suvie_plans enable row level security;\ncreate policy "shared_access" on suvie_plans for all using (true) with check (true);\nalter publication supabase_realtime add table suvie_plans;`;
+      openModal(
+        "Cloud Sync (Supabase) & Backup",
+        `
+          <div class="space-y-5">
+            <div class="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-3">
+              <div class="flex items-center justify-between">
+                <div class="text-xs font-bold uppercase tracking-wider text-emerald-900">Live Shared Sync — Supabase</div>
+                <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ${cfg.enabled && sbClient ? "bg-emerald-600 text-white" : "bg-white text-slate-600 border border-slate-200"}">${cfg.enabled && sbClient ? "Connected" : "Local Only"}</span>
+              </div>
+              <p class="text-[11px] text-emerald-900/90 leading-relaxed">Host this single HTML file on GitHub Pages, then connect your Supabase project so edits to your weekly plan, grocery list, prices, and recipe cards sync live across phones.</p>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input id="sbUrlInput" type="url" value="${escapeHtml(cfg.url)}" placeholder="https://xyz.supabase.co" class="text-xs bg-white border border-emerald-200 rounded-lg px-2.5 py-2 focus:outline-none focus:border-emerald-500" />
+                <input id="sbRoomInput" type="text" value="${escapeHtml(cfg.roomId || "baker-family")}" placeholder="Shared Household ID" class="text-xs bg-white border border-emerald-200 rounded-lg px-2.5 py-2 focus:outline-none focus:border-emerald-500" />
+              </div>
+              <input id="sbKeyInput" type="password" value="${escapeHtml(cfg.anonKey)}" placeholder="Supabase anon public key" class="w-full text-xs bg-white border border-emerald-200 rounded-lg px-2.5 py-2 focus:outline-none focus:border-emerald-500" />
+              <div class="flex flex-wrap gap-2">
+                <button id="sbConnectBtn" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700">Connect &amp; Sync</button>
+                <button id="sbDisconnectBtn" class="px-3 py-2 text-xs font-semibold rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-50">Disconnect</button>
+                <button id="sbCopySqlBtn" class="px-3 py-2 text-xs font-semibold rounded-lg bg-slate-900 text-white hover:bg-slate-800">Copy Setup SQL</button>
+              </div>
+              <pre class="text-[10px] font-mono bg-slate-900 text-emerald-300 rounded-lg p-2.5 overflow-x-auto">${escapeHtml(setupSql)}</pre>
+            </div>
+            <div class="border-t border-slate-200 pt-4">
+              <div class="text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Manual JSON Backup</div>
+              <p class="text-xs text-slate-600">Everything always saves locally in this browser. Export a JSON file anytime as a snapshot.</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button id="downloadJsonBtn" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-900 text-white hover:bg-slate-800 flex items-center gap-1.5">
+                <i data-lucide="download" class="w-3.5 h-3.5"></i> Download JSON Backup
+              </button>
+              <button id="resetDemoBtn" class="px-3.5 py-2 text-xs font-semibold rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100">
+                Reset to Starter Defaults
+              </button>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Restore from JSON</label>
+              <textarea id="importJsonArea" rows="6" placeholder="Paste exported JSON here..." class="w-full text-[11px] font-mono border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:border-emerald-500"></textarea>
+              <button id="applyImportBtn" class="mt-2 px-3.5 py-2 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700">Import &amp; Restore</button>
+            </div>
+          </div>
+        `,
+        "",
+        "max-w-lg"
+      );
+
+      document.getElementById("downloadJsonBtn").addEventListener("click", () => {
+        const blob = new Blob([jsonPreview], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "suvie_meal_prep_backup.json";
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast("Backup downloaded");
+      });
+
+      document.getElementById("applyImportBtn").addEventListener("click", () => {
+        try {
+          const parsed = JSON.parse(document.getElementById("importJsonArea").value);
+          if (!parsed.recipes || !parsed.week) throw new Error("Missing fields");
+          state = { ...structuredClone(DEFAULT_STATE), ...parsed };
+          saveState();
+          closeModal();
+          renderActiveTab();
+          showToast("Backup restored successfully!");
+        } catch (err) {
+          showToast("Invalid JSON — please check format");
+        }
+      });
+
+      document.getElementById("sbConnectBtn").addEventListener("click", async () => {
+        const nextCfg = {
+          url: document.getElementById("sbUrlInput").value.trim(),
+          anonKey: document.getElementById("sbKeyInput").value.trim(),
+          roomId: document.getElementById("sbRoomInput").value.trim() || "baker-family",
+          enabled: false
+        };
+        const ok = await connectSupabase(nextCfg, true);
+        if (ok) closeModal();
+      });
+
+      document.getElementById("sbDisconnectBtn").addEventListener("click", async () => {
+        if (sbChannel && sbClient) {
+          try { await sbClient.removeChannel(sbChannel); } catch (e) {}
+        }
+        sbChannel = null;
+        sbClient = null;
+        const nextCfg = { ...loadSyncConfig(), enabled: false };
+        saveSyncConfig(nextCfg);
+        setSyncDot("off");
+        showToast("Disconnected — using local storage only");
+        closeModal();
+      });
+
+      document.getElementById("sbCopySqlBtn").addEventListener("click", () => {
+        copyText(setupSql);
+      });
+
+      document.getElementById("resetDemoBtn").addEventListener("click", () => {
+        state = structuredClone(DEFAULT_STATE);
+        saveState();
+        closeModal();
+        renderActiveTab();
+        showToast("Reset to verified starter cards");
+      });
+    }
+
+    // =========================================================================
+    // INIT
+    // =========================================================================
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+    document.getElementById("modalCloseBtn").addEventListener("click", closeModal);
+    document.getElementById("modalOverlay").addEventListener("click", e => {
+      if (e.target.id === "modalOverlay") closeModal();
+    });
+    document.getElementById("openQuickImportBtn").addEventListener("click", openBackupModal);
+    document.getElementById("suviePriceInput").addEventListener("change", e => {
+      state.suviePricePerServing = Math.max(1, Number(e.target.value) || 11.49);
+      saveState();
+      renderKPIs();
+    });
+
+    switchTab(state.activeTab || "planner");
+    const initSyncCfg = loadSyncConfig();
+    if (initSyncCfg.enabled && initSyncCfg.url && initSyncCfg.anonKey) {
+      connectSupabase(initSyncCfg, false);
+    }
+  </script>
+</body>
+</html>
