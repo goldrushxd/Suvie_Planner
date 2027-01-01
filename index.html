@@ -148,13 +148,28 @@
       { id: "dinner", label: "Dinner", icon: "moon", defaultTime: "18:30" }
     ];
     const AISLES = [
-      "Meat & Seafood",
       "Produce",
+      "Meat & Seafood",
       "Dairy & Eggs",
       "Bakery & Grains",
       "Pantry & Sauces",
-      "Frozen"
+      "Frozen",
+      "Snacks & Drinks",
+      "Household & Paper",
+      "Other"
     ];
+    const GROCERY_STORES = ["Any Store", "Costco", "Aldi", "Stop & Shop", "ShopRite", "Big Y", "Target", "Walmart"];
+    function guessAisle(name) {
+      const n = String(name || "").toLowerCase();
+      if (/paper towel|toilet paper|tissue|napkin|foil|plastic wrap|parchment|ziploc|trash bag|dish soap|detergent|sponge|cleaner|bleach|wipe/.test(n)) return "Household & Paper";
+      if (/soda|sparkling|water|juice|coffee|tea|chip|pretzel|cracker|cookie|candy|popcorn|gatorade|beer|wine|drink/.test(n)) return "Snacks & Drinks";
+      if (/frozen|ice cream|waffle|fries|tater|nugget|pizza|cool whip|berries/.test(n)) return "Frozen";
+      if (/milk|cream|cheese|mozzarella|cheddar|parmesan|burrata|mascarpone|yogurt|butter|egg|sour cream|ricotta|feta/.test(n)) return "Dairy & Eggs";
+      if (/chicken|beef|pork|steak|sausage|bacon|pancetta|turkey|ham|meatball|prosciutto|salami|rib|chop|cutlet/.test(n)) return "Meat & Seafood";
+      if (/bread|roll|bun|tortilla|pasta|penne|rigatoni|spaghetti|noodle|rice|flour|panko|breadcrumb|cornbread|bagel|pita|gnocchi|ravioli|tortellini/.test(n)) return "Bakery & Grains";
+      if (/onion|garlic|tomato|potato|broccoli|pepper|carrot|lettuce|spinach|green bean|herb|parsley|oregano|basil|cilantro|lemon|lime|apple|banana|avocado|cucumber|mushroom|olive|celery|corn|scallion|ginger/.test(n)) return "Produce";
+      return "Pantry & Sauces";
+    }
     const COOK_MODES = ["Roast", "Air Fry", "Sous Vide", "Reheat", "Bake", "Slow Cook", "Broil", "Egg Mode", "None"];
 
     const STARTER_RECIPES = [
@@ -1349,6 +1364,18 @@
       week: createDefaultWeek(),
       checkedGrocery: {},
       customGrocery: [],
+      groceryFavorites: [
+        { name: "Paper towels", aisle: "Household & Paper", store: "Costco" },
+        { name: "Toilet paper", aisle: "Household & Paper", store: "Costco" },
+        { name: "Eggs", aisle: "Dairy & Eggs", store: "Any Store" },
+        { name: "Bacon", aisle: "Meat & Seafood", store: "Any Store" },
+        { name: "Whole milk", aisle: "Dairy & Eggs", store: "Any Store" }
+      ],
+      groceryStoreMap: {},
+      groceryNoteMap: {},
+      groceryHideChecked: false,
+      groceryStoreFilter: "All",
+      grocerySearch: "",
       priceOverrides: {},
       checkedPrep: {},
       librarySearch: "",
@@ -2319,38 +2346,77 @@
     // =========================================================================
     function renderGrocery() {
       const container = document.getElementById("tab-grocery");
-      const items = getAggregatedGroceries();
-      const totalEst = items.reduce((s, i) => s + i.estCost, 0);
-      const checkedCount = items.filter(i => state.checkedGrocery[i.key]).length;
-      const pct = items.length ? Math.round((checkedCount / items.length) * 100) : 0;
+      const allItems = getAggregatedGroceries().map(item => ({
+        ...item,
+        store: item.isCustom
+          ? (state.customGrocery.find(c => c.id === item.id)?.store || state.groceryStoreMap?.[item.key] || "Any Store")
+          : (state.groceryStoreMap?.[item.key] || "Any Store"),
+        note: item.isCustom
+          ? (state.customGrocery.find(c => c.id === item.id)?.note || state.groceryNoteMap?.[item.key] || "")
+          : (state.groceryNoteMap?.[item.key] || "")
+      }));
+
+      const totalEst = allItems.reduce((s, i) => s + i.estCost, 0);
+      const checkedCount = allItems.filter(i => state.checkedGrocery[i.key]).length;
+      const remainingCount = allItems.length - checkedCount;
+      const pct = allItems.length ? Math.round((checkedCount / allItems.length) * 100) : 0;
+
+      const storeFilter = state.groceryStoreFilter || "All";
+      const hideChecked = !!state.groceryHideChecked;
+      const searchQ = (state.grocerySearch || "").trim().toLowerCase();
+
+      const visibleItems = allItems.filter(item => {
+        if (hideChecked && state.checkedGrocery[item.key]) return false;
+        if (storeFilter !== "All" && item.store !== storeFilter) return false;
+        if (searchQ) {
+          const hay = `${item.name} ${item.aisle} ${item.store} ${item.note} ${Array.from(item.meals).join(" ")}`.toLowerCase();
+          if (!searchQ.split(/\s+/).every(t => hay.includes(t))) return false;
+        }
+        return true;
+      });
 
       const byAisle = {};
       AISLES.forEach(a => byAisle[a] = []);
-      items.forEach(item => {
-        const a = byAisle[item.aisle] ? item.aisle : "Pantry & Sauces";
+      visibleItems.forEach(item => {
+        const a = byAisle[item.aisle] ? item.aisle : "Other";
         byAisle[a].push(item);
       });
+
+      const favorites = Array.isArray(state.groceryFavorites) ? state.groceryFavorites : [];
+      const activeNames = new Set(allItems.map(i => normKey(i.name)));
 
       const aisleBlocks = AISLES.filter(a => byAisle[a].length > 0).map(aisle => {
         const rows = byAisle[aisle].map(item => {
           const checked = !!state.checkedGrocery[item.key];
           const qtyRounded = Number.isInteger(item.qty) ? item.qty : Number(item.qty.toFixed(2));
+          const isFav = favorites.some(f => normKey(f.name) === normKey(item.name));
           return `
-            <div class="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-slate-50 transition ${checked ? "opacity-55" : ""}">
-              <label class="flex items-start gap-3 cursor-pointer flex-1 min-w-0">
-                <input type="checkbox" data-check-item="${escapeHtml(item.key)}" ${checked ? "checked" : ""} class="mt-0.5 w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" />
-                <div class="min-w-0">
-                  <div class="text-sm font-semibold text-slate-900 ${checked ? "line-through" : ""}">${escapeHtml(item.name)} <span class="text-xs font-normal text-slate-500">· ${qtyRounded} ${escapeHtml(item.unit)}</span></div>
+            <div class="px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-slate-50 transition ${checked ? "opacity-50 bg-slate-50/50" : ""}">
+              <div class="flex items-start gap-3 flex-1 min-w-0">
+                <input type="checkbox" data-check-item="${escapeHtml(item.key)}" ${checked ? "checked" : ""} class="mt-0.5 w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer shrink-0" />
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="text-sm font-semibold text-slate-900 ${checked ? "line-through" : ""}">${escapeHtml(item.name)}</span>
+                    <span class="text-xs font-medium text-slate-500">· ${qtyRounded} ${escapeHtml(item.unit)}</span>
+                    ${item.store && item.store !== "Any Store" ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 border border-sky-200">${escapeHtml(item.store)}</span>` : ""}
+                  </div>
                   <div class="text-[11px] text-slate-500 truncate">${escapeHtml(Array.from(item.meals).join(", "))}</div>
+                  ${item.note ? `<div class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200/70 rounded px-1.5 py-0.5 mt-1 inline-block">📝 ${escapeHtml(item.note)}</div>` : ""}
                 </div>
-              </label>
-              <div class="flex items-center gap-2 self-end sm:self-center shrink-0">
-                <div class="flex items-center gap-1 text-xs text-slate-500">
+              </div>
+              <div class="flex items-center gap-1.5 self-end sm:self-center shrink-0">
+                <button data-edit-groc-meta="${escapeHtml(item.key)}" data-is-custom="${item.isCustom ? item.id : ""}" title="Store, note & aisle" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition">
+                  <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                </button>
+                <button data-toggle-fav="${escapeHtml(item.name)}" data-fav-aisle="${escapeHtml(item.aisle)}" data-fav-store="${escapeHtml(item.store || "Any Store")}" title="${isFav ? "Remove from staples" : "Save to quick-add staples"}" class="p-1.5 rounded-lg ${isFav ? "text-amber-500 hover:bg-amber-50" : "text-slate-300 hover:text-amber-500 hover:bg-slate-100"} transition">
+                  <i data-lucide="star" class="w-3.5 h-3.5" ${isFav ? 'fill="currentColor"' : ""}></i>
+                </button>
+                <div class="flex items-center gap-0.5 text-xs text-slate-500">
                   <span>$</span>
-                  <input type="number" step="0.25" min="0" data-price-item="${escapeHtml(item.key)}" data-is-custom="${item.isCustom ? item.id : ""}" data-mult="${item.multCount || 1}" value="${item.estCost.toFixed(2)}" class="w-16 text-right font-semibold text-slate-800 bg-white border border-slate-200 rounded px-1.5 py-1 focus:outline-none focus:border-emerald-500" title="Edit total line price to update your DIY savings" />
+                  <input type="number" step="0.25" min="0" data-price-item="${escapeHtml(item.key)}" data-is-custom="${item.isCustom ? item.id : ""}" data-mult="${item.multCount || 1}" value="${item.estCost.toFixed(2)}" class="w-14 text-right font-semibold text-slate-800 bg-white border border-slate-200 rounded px-1 py-1 focus:outline-none focus:border-emerald-500" title="Edit line price to update DIY savings" />
                 </div>
                 ${item.isCustom ? `
-                  <button data-del-custom-groc="${item.id}" class="p-1 text-slate-400 hover:text-rose-600"><i data-lucide="x" class="w-4 h-4"></i></button>
+                  <button data-del-custom-groc="${item.id}" class="p-1 text-slate-400 hover:text-rose-600" title="Delete item"><i data-lucide="x" class="w-4 h-4"></i></button>
                 ` : ""}
               </div>
             </div>
@@ -2359,55 +2425,100 @@
 
         return `
           <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm print-break">
-            <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700">${aisle}</h3>
-              <span class="text-[11px] font-semibold text-slate-500">${byAisle[aisle].length} items</span>
+            <div class="px-4 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700">${escapeHtml(aisle)}</h3>
+              <span class="text-[11px] font-semibold text-slate-500">${byAisle[aisle].length}</span>
             </div>
             <div class="divide-y divide-slate-100">${rows}</div>
           </div>
         `;
       }).join("");
 
+      const checkedCustomCount = state.customGrocery.filter(i => state.checkedGrocery["custom_" + i.id]).length;
+
       container.innerHTML = `
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 no-print">
           <div>
-            <h2 class="text-base sm:text-lg font-bold text-slate-900">Consolidated Grocery List</h2>
-            <p class="text-xs text-slate-500">Auto-built from your Weekly Planner. Edit any line price with your real store receipt to refine your Suvie savings tracker.</p>
+            <h2 class="text-base sm:text-lg font-bold text-slate-900">Shared Shopping List</h2>
+            <p class="text-xs text-slate-500">Auto-combines your Suvie week + household items, synced live to both phones.</p>
           </div>
-          <div class="flex items-center gap-2 flex-wrap">
-            <button id="copyGroceryBtn" class="text-xs font-semibold px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white flex items-center gap-1.5 transition">
-              <i data-lucide="copy" class="w-3.5 h-3.5"></i> Copy List
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <button id="bulkPasteGrocBtn" class="text-xs font-semibold px-2.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 transition">
+              <i data-lucide="clipboard-plus" class="w-3.5 h-3.5"></i> Paste List
             </button>
-            <button id="printGroceryBtn" class="text-xs font-semibold px-3 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 flex items-center gap-1.5 transition">
+            <button id="copyAnyListBtn" class="text-xs font-semibold px-2.5 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 flex items-center gap-1.5 transition" title="Copies unchecked items one per line (clean for AnyList)">
+              <i data-lucide="list" class="w-3.5 h-3.5"></i> Plain Copy
+            </button>
+            <button id="copyGroceryBtn" class="text-xs font-semibold px-2.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white flex items-center gap-1.5 transition">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i> Full Copy
+            </button>
+            <button id="printGroceryBtn" class="text-xs font-semibold px-2.5 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 flex items-center gap-1.5 transition">
               <i data-lucide="printer" class="w-3.5 h-3.5"></i> Print
             </button>
-            <button id="uncheckAllGrocBtn" class="text-xs font-semibold px-3 py-2 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 transition">Uncheck All</button>
           </div>
         </div>
 
-        <!-- Progress & Add Bar -->
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 mb-4 shadow-sm no-print">
-          <div class="flex items-center justify-between text-xs font-semibold mb-2">
-            <span class="text-slate-700">${checkedCount} of ${items.length} checked off (${pct}%)</span>
+        <!-- Progress, Search & Smart Add -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 mb-4 shadow-sm no-print space-y-3">
+          <div class="flex items-center justify-between text-xs font-semibold gap-2 flex-wrap">
+            <span class="text-slate-700">${remainingCount} left · ${checkedCount} checked (${pct}%)</span>
             <span class="text-emerald-700">Est. Total: ${fmtMoney(totalEst)}</span>
           </div>
-          <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden mb-4">
+          <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
             <div class="h-full bg-emerald-500 transition-all duration-300" style="width:${pct}%"></div>
           </div>
 
           <form id="addGrocForm" class="grid grid-cols-1 sm:grid-cols-12 gap-2">
-            <input id="newGrocName" type="text" required placeholder="Add extra item (e.g., Distilled water, foil, olive oil)..." class="sm:col-span-5 text-xs border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500" />
-            <select id="newGrocAisle" class="sm:col-span-3 text-xs border border-slate-200 rounded-lg px-2.5 py-2 bg-white focus:outline-none focus:border-emerald-500">
-              ${AISLES.map(a => `<option value="${a}">${a}</option>`).join("")}
+            <input id="newGrocName" type="text" required placeholder="Add item (auto-picks aisle, e.g., Paper towels, Bacon, Olive oil)..." class="sm:col-span-4 text-xs border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500" />
+            <select id="newGrocAisle" class="sm:col-span-3 text-xs border border-slate-200 rounded-lg px-2 py-2 bg-white focus:outline-none focus:border-emerald-500">
+              <option value="AUTO">Auto-categorize</option>
+              ${AISLES.map(a => `<option value="${escapeHtml(a)}">${escapeHtml(a)}</option>`).join("")}
             </select>
-            <input id="newGrocPrice" type="number" step="0.25" min="0" placeholder="Est $" class="sm:col-span-2 text-xs border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500" />
+            <select id="newGrocStore" class="sm:col-span-2 text-xs border border-slate-200 rounded-lg px-2 py-2 bg-white focus:outline-none focus:border-emerald-500">
+              ${GROCERY_STORES.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("")}
+            </select>
+            <input id="newGrocPrice" type="number" step="0.25" min="0" placeholder="$ Est" class="sm:col-span-1 text-xs border border-slate-200 rounded-lg px-2 py-2 focus:outline-none focus:border-emerald-500" />
             <button type="submit" class="sm:col-span-2 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg px-3 py-2 transition">+ Add</button>
           </form>
+
+          <!-- Filters Bar -->
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-slate-100">
+            <div class="relative flex-1 max-w-xs">
+              <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+              <input id="grocSearchInput" type="text" value="${escapeHtml(state.grocerySearch || "")}" placeholder="Filter list..." class="w-full text-xs pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-emerald-500" />
+            </div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <select id="grocStoreFilter" class="text-xs border border-slate-200 rounded-lg px-2 py-1.5 bg-white text-slate-700 font-medium">
+                <option value="All" ${storeFilter === "All" ? "selected" : ""}>All Stores</option>
+                ${GROCERY_STORES.map(s => `<option value="${escapeHtml(s)}" ${storeFilter === s ? "selected" : ""}>${escapeHtml(s)}</option>`).join("")}
+              </select>
+              <button id="toggleHideCheckedBtn" type="button" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg border transition ${hideChecked ? "bg-slate-900 text-white border-slate-900" : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"}">
+                ${hideChecked ? "Showing Unchecked" : "Hide Checked"}
+              </button>
+              ${checkedCustomCount > 0 ? `<button id="clearCheckedCustomBtn" type="button" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 transition">Clear ${checkedCustomCount} Done</button>` : ""}
+              <button id="uncheckAllGrocBtn" type="button" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition">Uncheck All</button>
+            </div>
+          </div>
+
+          ${favorites.length ? `
+            <div class="flex items-center gap-1.5 flex-wrap pt-1">
+              <span class="text-[11px] font-bold text-slate-400 mr-1">★ Staples:</span>
+              ${favorites.map((f, idx) => {
+                const alreadyOn = activeNames.has(normKey(f.name));
+                return `<button type="button" data-quick-fav="${idx}" class="text-[11px] font-semibold px-2 py-1 rounded-full border transition ${alreadyOn ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-emerald-50 hover:border-emerald-300"}">${alreadyOn ? "✓ " : "+ "}${escapeHtml(f.name)}</button>`;
+              }).join("")}
+            </div>
+          ` : ""}
         </div>
 
-        ${items.length === 0 ? `
+        ${allItems.length === 0 ? `
           <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center">
-            <p class="text-sm font-semibold text-slate-700">Your grocery list is empty because no meals are assigned this week.</p>
+            <p class="text-sm font-semibold text-slate-700">Your shopping list is empty. Add items above, paste a list, or assign meals on the Weekly Planner.</p>
+          </div>
+        ` : visibleItems.length === 0 ? `
+          <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center">
+            <p class="text-sm font-semibold text-slate-700">No items match your current filters.</p>
+            <p class="text-xs text-slate-400 mt-1">${hideChecked ? "Everything left might be checked off!" : "Try clearing your search or switching back to All Stores."}</p>
           </div>
         ` : `<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">${aisleBlocks}</div>`}
       `;
@@ -2439,9 +2550,127 @@
 
       container.querySelectorAll("[data-del-custom-groc]").forEach(btn => {
         btn.addEventListener("click", () => {
-          state.customGrocery = state.customGrocery.filter(i => i.id !== btn.dataset.delCustomGroc);
+          const id = btn.dataset.delCustomGroc;
+          state.customGrocery = state.customGrocery.filter(i => i.id !== id);
+          delete state.checkedGrocery["custom_" + id];
           saveState();
           renderActiveTab();
+        });
+      });
+
+      container.querySelectorAll("[data-toggle-fav]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const name = btn.dataset.toggleFav;
+          const aisle = btn.dataset.favAisle || guessAisle(name);
+          const store = btn.dataset.favStore || "Any Store";
+          if (!Array.isArray(state.groceryFavorites)) state.groceryFavorites = [];
+          const idx = state.groceryFavorites.findIndex(f => normKey(f.name) === normKey(name));
+          if (idx >= 0) {
+            state.groceryFavorites.splice(idx, 1);
+            showToast(`Removed "${name}" from staples`);
+          } else {
+            state.groceryFavorites.push({ name, aisle, store });
+            showToast(`Saved "${name}" to staples`);
+          }
+          saveState();
+          renderActiveTab();
+        });
+      });
+
+      container.querySelectorAll("[data-quick-fav]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const fav = state.groceryFavorites[Number(btn.dataset.quickFav)];
+          if (!fav) return;
+          const existing = state.customGrocery.find(i => normKey(i.name) === normKey(fav.name));
+          if (existing) {
+            state.checkedGrocery["custom_" + existing.id] = false;
+            showToast(`Unchecked "${fav.name}"`);
+          } else {
+            state.customGrocery.push({
+              id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+              name: fav.name,
+              aisle: fav.aisle || guessAisle(fav.name),
+              store: fav.store || "Any Store",
+              note: "",
+              qty: 1,
+              unit: "item",
+              estCost: 0
+            });
+            showToast(`Added "${fav.name}"`);
+          }
+          saveState();
+          renderActiveTab();
+        });
+      });
+
+      container.querySelectorAll("[data-edit-groc-meta]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const key = btn.dataset.editGrocMeta;
+          const customId = btn.dataset.isCustom;
+          const item = allItems.find(i => i.key === key);
+          if (!item) return;
+          openModal(
+            `Item Details — ${item.name}`,
+            `
+              <div class="space-y-3">
+                ${customId ? `
+                  <div class="grid grid-cols-3 gap-2">
+                    <div class="col-span-2">
+                      <label class="block text-xs font-semibold text-slate-600 mb-1">Quantity</label>
+                      <input id="editGrocQty" type="number" step="0.5" min="0.5" value="${item.qty}" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2" />
+                    </div>
+                    <div>
+                      <label class="block text-xs font-semibold text-slate-600 mb-1">Unit</label>
+                      <input id="editGrocUnit" type="text" value="${escapeHtml(item.unit || "item")}" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2" />
+                    </div>
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Aisle</label>
+                    <select id="editGrocAisle" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white">
+                      ${AISLES.map(a => `<option value="${escapeHtml(a)}" ${item.aisle === a ? "selected" : ""}>${escapeHtml(a)}</option>`).join("")}
+                    </select>
+                  </div>
+                ` : ""}
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Store</label>
+                  <select id="editGrocStore" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white">
+                    ${GROCERY_STORES.map(s => `<option value="${escapeHtml(s)}" ${(item.store || "Any Store") === s ? "selected" : ""}>${escapeHtml(s)}</option>`).join("")}
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Note / Brand (e.g., "Kirkland, unsalted")</label>
+                  <input id="editGrocNote" type="text" value="${escapeHtml(item.note || "")}" placeholder="Optional brand, size, or reminder..." class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2" />
+                </div>
+              </div>
+            `,
+            `<button id="cancelGrocMeta" class="px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100">Cancel</button>
+             <button id="saveGrocMeta" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700">Save</button>`,
+            "max-w-md"
+          );
+          document.getElementById("cancelGrocMeta").addEventListener("click", closeModal);
+          document.getElementById("saveGrocMeta").addEventListener("click", () => {
+            const store = document.getElementById("editGrocStore").value;
+            const note = document.getElementById("editGrocNote").value.trim();
+            if (!state.groceryStoreMap) state.groceryStoreMap = {};
+            if (!state.groceryNoteMap) state.groceryNoteMap = {};
+            if (customId) {
+              const c = state.customGrocery.find(x => x.id === customId);
+              if (c) {
+                c.store = store;
+                c.note = note;
+                c.qty = Math.max(0.5, Number(document.getElementById("editGrocQty").value) || 1);
+                c.unit = document.getElementById("editGrocUnit").value.trim() || "item";
+                c.aisle = document.getElementById("editGrocAisle").value;
+              }
+            } else {
+              state.groceryStoreMap[key] = store;
+              state.groceryNoteMap[key] = note;
+            }
+            saveState();
+            closeModal();
+            renderActiveTab();
+            showToast("Saved item details");
+          });
         });
       });
 
@@ -2449,18 +2678,58 @@
         e.preventDefault();
         const name = document.getElementById("newGrocName").value.trim();
         if (!name) return;
+        const aisleSel = document.getElementById("newGrocAisle").value;
+        const aisle = aisleSel === "AUTO" ? guessAisle(name) : aisleSel;
         state.customGrocery.push({
           id: Date.now().toString(36),
           name,
-          aisle: document.getElementById("newGrocAisle").value,
+          aisle,
+          store: document.getElementById("newGrocStore").value || "Any Store",
+          note: "",
           qty: 1,
           unit: "item",
           estCost: Number(document.getElementById("newGrocPrice").value) || 0
         });
         saveState();
         renderActiveTab();
-        showToast(`Added "${name}"`);
+        showToast(`Added "${name}" → ${aisle}`);
       });
+
+      const searchEl = document.getElementById("grocSearchInput");
+      searchEl.addEventListener("input", () => {
+        state.grocerySearch = searchEl.value;
+        const pos = searchEl.selectionStart;
+        renderActiveTab();
+        const ref = document.getElementById("grocSearchInput");
+        if (ref) { ref.focus(); ref.setSelectionRange(pos, pos); }
+      });
+
+      document.getElementById("grocStoreFilter").addEventListener("change", e => {
+        state.groceryStoreFilter = e.target.value;
+        renderActiveTab();
+      });
+
+      document.getElementById("toggleHideCheckedBtn").addEventListener("click", () => {
+        state.groceryHideChecked = !state.groceryHideChecked;
+        saveState();
+        renderActiveTab();
+      });
+
+      const clearDoneBtn = document.getElementById("clearCheckedCustomBtn");
+      if (clearDoneBtn) {
+        clearDoneBtn.addEventListener("click", () => {
+          state.customGrocery = state.customGrocery.filter(i => {
+            if (state.checkedGrocery["custom_" + i.id]) {
+              delete state.checkedGrocery["custom_" + i.id];
+              return false;
+            }
+            return true;
+          });
+          saveState();
+          renderActiveTab();
+          showToast("Cleared checked household items");
+        });
+      }
 
       document.getElementById("uncheckAllGrocBtn").addEventListener("click", () => {
         state.checkedGrocery = {};
@@ -2470,15 +2739,68 @@
 
       document.getElementById("printGroceryBtn").addEventListener("click", () => window.print());
 
+      document.getElementById("bulkPasteGrocBtn").addEventListener("click", () => {
+        openModal(
+          "Bulk Paste Items",
+          `
+            <div class="space-y-3">
+              <p class="text-xs text-slate-600">Paste one item per line (from notes, texts, or AnyList). Each item will be auto-sorted into the right aisle.</p>
+              <textarea id="bulkPasteTextarea" rows="7" placeholder="Paper towels&#10;Bacon&#10;Mozzarella cheese&#10;Tortilla chips&#10;Olive oil" class="w-full text-sm border border-slate-300 rounded-xl px-3 py-2 focus:outline-none focus:border-emerald-500"></textarea>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Assign all to store</label>
+                <select id="bulkPasteStore" class="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-2 bg-white">
+                  ${GROCERY_STORES.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("")}
+                </select>
+              </div>
+            </div>
+          `,
+          `<button id="cancelBulkPaste" class="px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100">Cancel</button>
+           <button id="confirmBulkPaste" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700">Add All Items</button>`,
+          "max-w-md"
+        );
+        document.getElementById("cancelBulkPaste").addEventListener("click", closeModal);
+        document.getElementById("confirmBulkPaste").addEventListener("click", () => {
+          const raw = document.getElementById("bulkPasteTextarea").value;
+          const store = document.getElementById("bulkPasteStore").value || "Any Store";
+          const lines = raw.split(/\r?\n/).map(l => l.replace(/^[-*•\[\]xX ]+/, "").trim()).filter(Boolean);
+          if (!lines.length) { closeModal(); return; }
+          const base = Date.now();
+          lines.forEach((name, idx) => {
+            state.customGrocery.push({
+              id: (base + idx).toString(36),
+              name,
+              aisle: guessAisle(name),
+              store,
+              note: "",
+              qty: 1,
+              unit: "item",
+              estCost: 0
+            });
+          });
+          saveState();
+          closeModal();
+          renderActiveTab();
+          showToast(`Added ${lines.length} items!`);
+        });
+      });
+
+      document.getElementById("copyAnyListBtn").addEventListener("click", () => {
+        const lines = allItems
+          .filter(i => !state.checkedGrocery[i.key])
+          .map(i => i.name);
+        copyText(lines.join("\n"));
+      });
+
       document.getElementById("copyGroceryBtn").addEventListener("click", () => {
-        const lines = ["SUVIE WEEKLY GROCERY LIST", ""];
+        const lines = ["SHARED GROCERY LIST", ""];
         AISLES.forEach(a => {
           if (!byAisle[a].length) return;
           lines.push(`[${a}]`);
           byAisle[a].forEach(i => {
             const mark = state.checkedGrocery[i.key] ? "[x]" : "[ ]";
             const q = Number.isInteger(i.qty) ? i.qty : Number(i.qty.toFixed(2));
-            lines.push(`${mark} ${i.name} — ${q} ${i.unit} (${fmtMoney(i.estCost)})`);
+            const st = i.store && i.store !== "Any Store" ? ` @ ${i.store}` : "";
+            lines.push(`${mark} ${i.name} — ${q} ${i.unit}${st} (${fmtMoney(i.estCost)})`);
           });
           lines.push("");
         });
